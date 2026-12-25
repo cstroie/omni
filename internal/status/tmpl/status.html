@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="30"><title>{{.Name}} status</title>{{template "style"}}</head>
+<body><main>
+<h1>{{.Name}} status</h1>
+<p class="sub">{{.Version}} &middot; {{.GoVersion}} &middot; up {{age .Started}} since {{utc .Started}}
+{{if .Owner}}&middot; op {{.Owner}}{{end}} &middot; {{utc .Now}} &middot; refresh 30 s &middot;
+<a href="/status.json">json</a> &middot; <a href="/metrics">metrics</a> &middot; <a href="/commands">commands</a></p>
+
+<h2>APRS-IS</h2>
+{{with .Info.APRSIS}}<div class="grid">
+<div class="card"><span>Link</span>{{if and .Connected .Verified}}<b class="ok">verified</b>{{else if .Connected}}<b class="bad">unverified</b>{{else}}<b class="bad">down</b>{{end}}</div>
+<div class="card"><span>Server</span><b>{{if .Server}}{{.Server}}{{else}}-{{end}}</b></div>
+<div class="card"><span>Connected</span><b>{{if .Connected}}{{age .Since}}{{else}}-{{end}}</b></div>
+<div class="card"><span>Last packet</span><b>{{ago .LastRx}}</b></div>
+</div>
+<p>Filter: <code>{{.Filter}}</code></p>{{end}}
+<div class="grid">
+<div class="card"><span>Tracked stations</span><b>{{.Info.Tracked}}</b></div>
+<div class="card"><span>Cached positions</span><b>{{.Info.Positions}}</b></div>
+<div class="card"><span>Awaiting ack</span><b>{{.Info.PendingAcks}}</b></div>
+<div class="card"><span>TX queue</span><b>{{.Info.TxQueue}}</b></div>
+<div class="card"><span>Memory (sys)</span><b>{{bytes .MemBytes}}</b></div>
+<div class="card"><span>Goroutines</span><b>{{.Goroutines}}</b></div>
+<div class="card"><span>Store on disk</span><b>{{bytes .StoreBytes}}</b></div>
+</div>
+
+<h2>Counters</h2>
+<table><tr><th>Metric</th><th>Description</th><th class="n">Value</th></tr>
+{{range .Counters}}<tr><td><code>{{.Name}}</code></td><td>{{.Help}}</td><td class="n">{{num .Value}}</td></tr>
+{{end}}</table>
+
+<h2>Commands</h2>
+{{if .Commands}}<table><tr><th>Command</th><th class="n">Calls</th><th class="n">Errors</th><th class="n">Avg</th><th class="n">p95</th><th>Last OK</th><th>Last error</th></tr>
+{{range .Commands}}<tr><td><code>{{.Key}}</code></td><td class="n">{{.Count}}</td><td class="n">{{.Errors}}</td><td class="n">{{ms .Avg}}</td><td class="n">{{ms .P95}}</td><td>{{ago .LastOK}}</td>
+<td>{{ago .LastErr}}{{if .ErrText}}<div class="err">{{.ErrText}}</div>{{end}}</td></tr>
+{{end}}</table>{{else}}<p class="muted">No commands yet.</p>{{end}}
+
+<h2>Upstream services</h2>
+{{if .Upstreams}}<table><tr><th>Host</th><th class="n">Requests</th><th class="n">Errors</th><th class="n">Cache hits</th><th class="n">Avg</th><th class="n">p95</th><th>Last OK</th><th>Last error</th></tr>
+{{range .Upstreams}}<tr><td><code>{{.Key}}</code></td><td class="n">{{.Count}}</td><td class="n">{{.Errors}}</td><td class="n">{{.CacheHits}}</td><td class="n">{{ms .Avg}}</td><td class="n">{{ms .P95}}</td><td>{{ago .LastOK}}</td>
+<td>{{ago .LastErr}}{{if .ErrText}}<div class="err">{{.ErrText}}</div>{{end}}</td></tr>
+{{end}}</table>{{else}}<p class="muted">No upstream requests yet.</p>{{end}}
+
+<h2>Recent requests</h2>
+{{if .Recent}}<table><tr><th>Time</th><th>From</th><th>Command</th><th class="n">Took</th><th>Result</th></tr>
+{{range .Recent}}<tr><td>{{hms .Time}}</td><td>{{.From}}</td><td><code>{{.Cmd}}</code>{{if .Args}} {{.Args}}{{end}}</td><td class="n">{{ms .Dur}}</td>
+<td>{{if .Error}}<span class="err">{{.Error}}</span>{{else}}<span class="ok">ok</span>{{end}}</td></tr>
+{{end}}</table>{{else}}<p class="muted">No requests yet.</p>{{end}}
+</main></body></html>

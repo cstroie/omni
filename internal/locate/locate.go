@@ -76,6 +76,13 @@ func NewResolver(w *web.Client, b *store.Bucket, aprsfiKey string) *Resolver {
 	return r
 }
 
+// Count returns the number of cached positions.
+func (r *Resolver) Count() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.heard)
+}
+
 // Heard records a position packet. Disk writes are throttled.
 func (r *Resolver) Heard(p *aprs.Packet, now time.Time) {
 	if p.Kind != aprs.KindPosition && p.Kind != aprs.KindObject {

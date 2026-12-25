@@ -5,7 +5,11 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/cstroie/aprs/internal/stats"
 )
+
+var mGiveUp = stats.NewCounter("omni_msg_giveup_total", "Outgoing messages never acknowledged")
 
 // Outgoing is a message awaiting acknowledgement.
 type Outgoing struct {
@@ -102,6 +106,7 @@ func (e *Engine) Due() []Outgoing {
 		}
 		if o.Tries > len(e.Retries) {
 			delete(e.pending, k)
+			mGiveUp.Inc()
 			continue
 		}
 		out = append(out, *o)

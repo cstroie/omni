@@ -59,6 +59,23 @@ func (t *tracker) Touch(call string) {
 	}
 }
 
+// Count returns the number of tracked stations.
+func (t *tracker) Count() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	cut := time.Now().Add(-t.keep).Unix()
+	n := 0
+	for _, ts := range t.last {
+		if ts >= cut {
+			n++
+		}
+	}
+	if t.max > 0 && n > t.max {
+		n = t.max
+	}
+	return n
+}
+
 // Filter returns base plus a budlist of the most recent users.
 func (t *tracker) Filter() string {
 	t.mu.Lock()

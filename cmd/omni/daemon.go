@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -17,7 +18,21 @@ import (
 	"github.com/cstroie/aprs/internal/bot"
 	"github.com/cstroie/aprs/internal/config"
 	"github.com/cstroie/aprs/internal/msg"
+	"github.com/cstroie/aprs/internal/stats"
+	"github.com/cstroie/aprs/internal/status"
 	"github.com/cstroie/aprs/internal/store"
+)
+
+var (
+	mMsgRx    = stats.NewCounter("omni_msg_rx_total", "Messages received for the bot")
+	mMsgDup   = stats.NewCounter("omni_msg_dup_total", "Duplicate messages ignored (re-acked)")
+	mAckRx    = stats.NewCounter("omni_ack_rx_total", "Acks received for our messages")
+	mAckTx    = stats.NewCounter("omni_ack_tx_total", "Acks sent")
+	mMsgTx    = stats.NewCounter("omni_msg_tx_total", "Message parts sent (first transmission)")
+	mRetry    = stats.NewCounter("omni_msg_retry_total", "Message retransmissions")
+	mTxDrop   = stats.NewCounter("omni_tx_dropped_total", "Lines dropped: transmit queue full")
+	mBeacons  = stats.NewCounter("omni_beacons_total", "Beacons sent")
+	mPosHeard = stats.NewCounter("omni_positions_heard_total", "Position packets received")
 )
 
 // ToCall identifies OMNI as the APRS destination (experimental APZ range
@@ -101,6 +116,7 @@ func runDaemon(ctx context.Context, conf *config.Config, log *slog.Logger, confP
 	go func() { defer d.wg.Done(); d.transmitter(ctx) }()
 	go func() { defer d.wg.Done(); d.scheduler(ctx, hup, confPath) }()
 
+	d.startHTTP(ctx, st)
 	log.Info("starting", "name", name, "login", login, "version", version, "commands", len(d.bot.Commands()))
 	err = d.is.Run(ctx, d.receive)
 	d.wg.Wait()
@@ -134,6 +150,7 @@ func (d *daemon) queue(payload string) {
 	select {
 	case d.tx <- line:
 	default:
+		mTxDrop.Inc()
 		d.log.Warn("tx queue full, dropping", "line", line)
 	}
 }
@@ -145,6 +162,7 @@ func (d *daemon) reply(to string, lines []string) {
 	for _, part := range split(lines, d.maxParts) {
 		id := d.eng.NextID()
 		d.eng.Track(to, part, id)
+		mMsgTx.Inc()
 		d.queue(aprs.MessagePayload(to, part, id))
 	}
 }
@@ -162,6 +180,7 @@ func (d *daemon) scheduler(ctx context.Context, hup <-chan os.Signal, confPath s
 			return
 		case <-retry.C:
 			for _, o := range d.eng.Due() {
+				mRetry.Inc()
 				d.queue(aprs.MessagePayload(o.To, o.Text, o.ID))
 			}
 		case <-first:
@@ -175,6 +194,7 @@ func (d *daemon) scheduler(ctx context.Context, hup <-chan os.Signal, confPath s
 }
 
 func (d *daemon) beacon() {
+	mBeacons.Inc()
 	c := d.conf
 	status := c.String("beacon.status", fmt.Sprintf("%s multi-service bot. Send ? for help. Op %s",
 		d.name, strings.ToUpper(c.String("bot.owner", ""))))
@@ -207,6 +227,7 @@ func (d *daemon) receive(line string) {
 		return
 	}
 	if p.Kind == aprs.KindPosition || p.Kind == aprs.KindObject {
+		mPosHeard.Inc()
 		d.bot.Loc.Heard(p, time.Now())
 		return
 	}
@@ -216,14 +237,17 @@ func (d *daemon) receive(line string) {
 	switch p.Kind {
 	case aprs.KindAck, aprs.KindRej:
 		if d.eng.Ack(p.Src, p.MsgID) {
+			mAckRx.Inc()
 			d.log.Debug("acked", "from", p.Src, "id", p.MsgID)
 		}
 	case aprs.KindMessage:
 		d.log.Info("rx", "from", p.Src, "text", p.Text, "id", p.MsgID)
+		mMsgRx.Inc()
 		if p.ReplyAck != "" {
 			d.eng.Ack(p.Src, p.ReplyAck)
 		}
 		if p.MsgID != "" {
+			mAckTx.Inc()
 			d.queue(aprs.AckPayload(p.Src, p.MsgID))
 		}
 		dupKey := p.MsgID
@@ -232,6 +256,7 @@ func (d *daemon) receive(line string) {
 			dupKey = fmt.Sprintf("~%08x", crc32.ChecksumIEEE([]byte(strings.ToLower(p.Text))))
 		}
 		if d.eng.Incoming(p.Src, dupKey) {
+			mMsgDup.Inc()
 			return
 		}
 		if strings.EqualFold(p.Src, d.name) || strings.EqualFold(p.Src, d.is.Call) {
@@ -241,5 +266,41 @@ func (d *daemon) receive(line string) {
 		go func(from, text string) {
 			d.reply(from, d.bot.Handle(context.Background(), from, text))
 		}(p.Src, p.Text)
+	}
+}
+
+// startHTTP starts the optional web servers: http.listen serves all pages
+// (keep it private), http.public_listen only /commands and /healthz.
+func (d *daemon) startHTTP(ctx context.Context, st *store.Store) {
+	srv := &status.Server{
+		Bot: d.bot, Log: d.log,
+		Healthy: d.is.Connected,
+		Info: func() status.Info {
+			return status.Info{
+				APRSIS:      d.is.Status(),
+				Tracked:     d.track.Count(),
+				Positions:   d.bot.Loc.Count(),
+				PendingAcks: d.eng.Pending(),
+				TxQueue:     len(d.tx),
+				StoreDir:    d.conf.String("store.dir", "/var/lib/omni"),
+			}
+		},
+	}
+	for _, l := range []struct {
+		key string
+		h   func() http.Handler
+	}{{"http.listen", srv.Private}, {"http.public_listen", srv.Public}} {
+		addr := d.conf.String(l.key, "")
+		if addr == "" {
+			continue
+		}
+		h := l.h()
+		d.wg.Add(1)
+		go func(key, addr string) {
+			defer d.wg.Done()
+			if err := status.Serve(ctx, addr, h, d.log); err != nil {
+				d.log.Error("http server failed", "key", key, "addr", addr, "err", err)
+			}
+		}(l.key, addr)
 	}
 }

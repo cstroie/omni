@@ -9,9 +9,24 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	neturl "net/url"
 	"sync"
 	"time"
+
+	"github.com/cstroie/aprs/internal/stats"
 )
+
+var (
+	mUpstream = stats.NewTimerVec("omni_upstream", "Upstream HTTP requests by host", "host")
+	mCacheHit = stats.NewCounterVec("omni_upstream_cache_hits_total", "Upstream responses served from cache", "host")
+)
+
+func host(rawurl string) string {
+	if u, err := neturl.Parse(rawurl); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return "invalid"
+}
 
 // MaxBody limits response size.
 const MaxBody = 2 << 20
@@ -46,9 +61,33 @@ func (c *Client) Get(ctx context.Context, url string, ttl time.Duration) ([]byte
 		e, ok := c.cache[url]
 		c.mu.Unlock()
 		if ok && time.Now().Before(e.exp) {
+			mCacheHit.With(host(url)).Inc()
 			return e.body, nil
 		}
 	}
+	start := time.Now()
+	body, err := c.fetch(ctx, url)
+	mUpstream.Observe(host(url), time.Since(start), err)
+	if err != nil {
+		return nil, err
+	}
+	if ttl > 0 {
+		c.mu.Lock()
+		now := time.Now()
+		if len(c.cache) > 1000 {
+			for k, e := range c.cache {
+				if now.After(e.exp) {
+					delete(c.cache, k)
+				}
+			}
+		}
+		c.cache[url] = entry{body: body, exp: now.Add(ttl)}
+		c.mu.Unlock()
+	}
+	return body, nil
+}
+
+func (c *Client) fetch(ctx context.Context, url string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -65,19 +104,6 @@ func (c *Client) Get(ctx context.Context, url string, ttl time.Duration) ([]byte
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	if ttl > 0 {
-		c.mu.Lock()
-		now := time.Now()
-		if len(c.cache) > 1000 {
-			for k, e := range c.cache {
-				if now.After(e.exp) {
-					delete(c.cache, k)
-				}
-			}
-		}
-		c.cache[url] = entry{body: body, exp: now.Add(ttl)}
-		c.mu.Unlock()
 	}
 	return body, nil
 }

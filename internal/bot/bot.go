@@ -12,6 +12,7 @@ import (
 
 	"github.com/cstroie/aprs/internal/config"
 	"github.com/cstroie/aprs/internal/locate"
+	"github.com/cstroie/aprs/internal/stats"
 	"github.com/cstroie/aprs/internal/store"
 	"github.com/cstroie/aprs/internal/web"
 )
@@ -48,6 +49,13 @@ type Ctx struct {
 	// "imperial"/"imp") or it is the configured default ("metric" overrides).
 	Imperial bool
 }
+
+var (
+	mCommand = stats.NewTimerVec("omni_command", "Bot commands", "cmd")
+	mLimited = stats.NewCounter("omni_rate_limited_total", "Requests refused by the rate limiter")
+	mUnknown = stats.NewCounter("omni_unknown_commands_total", "Unknown commands")
+	mMuted   = stats.NewCounter("omni_muted_total", "Unknown commands ignored (station muted)")
+)
 
 var (
 	regMu    sync.Mutex
@@ -177,21 +185,28 @@ func (b *Bot) Handle(ctx context.Context, from, text string) []string {
 	}
 	switch b.limiter.allow(from, time.Now()) {
 	case limitDrop:
+		mLimited.Inc()
 		return nil
 	case limitWarn:
+		mLimited.Inc()
 		return []string{"Rate limit: slow down, try again in a minute."}
 	}
 	word, rest, _ := strings.Cut(text, " ")
 	word = strings.ToLower(word)
 	rest = strings.TrimSpace(rest)
 	if word == "?" || word == "help" || word == "h" {
+		mCommand.Observe("help", 0, nil)
+		b.record(from, "help", rest, 0, nil)
 		return b.help(rest)
 	}
 	cmd, ok := b.cmds[word]
 	if !ok {
+		mUnknown.Inc()
 		if b.unknown.allow(from, time.Now()) != limitOK {
+			mMuted.Inc()
 			return nil
 		}
+		b.record(from, word, rest, 0, fmt.Errorf("unknown command"))
 		return []string{fmt.Sprintf("Unknown command %q. Send ? for list.", word)}
 	}
 	imperial := strings.EqualFold(b.Conf.String("bot.units", "metric"), "imperial")
@@ -209,12 +224,47 @@ func (b *Bot) Handle(ctx context.Context, from, text string) []string {
 	cctx, cancel := context.WithTimeout(ctx, b.Timeout)
 	defer cancel()
 	c := &Ctx{Context: cctx, Bot: b, From: from, Cmd: word, Args: args, Text: rest, Imperial: imperial}
+	start := time.Now()
 	lines, err := safeRun(cmd, c)
+	name := cmd.Names()[0]
+	mCommand.Observe(name, time.Since(start), err)
+	b.record(from, name, rest, time.Since(start), err)
 	if err != nil {
 		b.Log.Warn("command failed", "cmd", word, "from", from, "err", err)
 		return []string{word + ": error: " + err.Error()}
 	}
 	return lines
+}
+
+// record adds a request to the recent-activity log. Arguments are kept
+// only if http.show_args is set (gateway messages may be private).
+func (b *Bot) record(from, cmd, args string, d time.Duration, err error) {
+	e := stats.Event{Time: time.Now(), From: from, Cmd: cmd, Dur: d}
+	if b.Conf.Bool("http.show_args", false) {
+		e.Args = args
+	}
+	if err != nil {
+		e.Error = err.Error()
+	}
+	stats.Recent.Add(e)
+}
+
+// CommandInfo describes one command for documentation.
+type CommandInfo struct {
+	Name    string   `json:"name"`
+	Aliases []string `json:"aliases,omitempty"`
+	Help    string   `json:"help"`
+}
+
+// CommandList returns all enabled commands, sorted by name.
+func (b *Bot) CommandList() []CommandInfo {
+	out := make([]CommandInfo, 0, len(b.order))
+	for _, n := range b.order {
+		c := b.cmds[n]
+		names := c.Names()
+		out = append(out, CommandInfo{Name: names[0], Aliases: names[1:], Help: c.Help()})
+	}
+	return out
 }
 
 func safeRun(cmd Command, c *Ctx) (lines []string, err error) {

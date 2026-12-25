@@ -85,6 +85,20 @@ rc-service omni reload
 
 Edit `/etc/omni/omni.conf` first: `bot.owner` (your callsign) is required.
 
+## Web pages
+
+Optional, off by default (`[http]` in the config):
+
+| Listener | Paths |
+|---|---|
+| `public_listen` | `/commands` (user guide, generated from the commands), `/commands.json`, `/healthz` |
+| `listen` (private) | all of the above plus `/` status page, `/status.json`, `/metrics` (Prometheus) |
+
+The status page shows the APRS-IS link, filter, traffic counters, per-command
+and per-upstream-service calls, errors and latency, and the last 50 requests
+(arguments hidden unless `http.show_args`). Put a reverse proxy in front of
+`public_listen` for TLS.
+
 ## Writing a command
 
 ```go

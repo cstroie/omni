@@ -48,6 +48,15 @@ interval = 30m
 #comment = OMNI APRS bot
 #status = OMNI multi-service bot. Send ? for help. Op N0CALL
 
+[http]
+# Optional web pages, off unless set.
+# listen: everything (status page, /status.json, /metrics). Keep private.
+#listen = 127.0.0.1:8073
+# public_listen: only /commands, /commands.json and /healthz.
+#public_listen = 0.0.0.0:8080
+# Show command arguments in the recent-requests list (default no).
+#show_args = no
+
 [store]
 dir = /var/lib/omni
 

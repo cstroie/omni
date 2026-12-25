@@ -11,7 +11,26 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/cstroie/aprs/internal/stats"
 )
+
+var (
+	mConnects = stats.NewCounter("omni_aprsis_connects_total", "APRS-IS connections established")
+	mRx       = stats.NewCounter("omni_aprsis_rx_lines_total", "APRS-IS lines received (excluding comments)")
+	mTx       = stats.NewCounter("omni_aprsis_tx_lines_total", "APRS-IS lines sent")
+	mTxErr    = stats.NewCounter("omni_aprsis_tx_errors_total", "APRS-IS send failures")
+)
+
+// Status is a snapshot of the connection.
+type Status struct {
+	Server    string    `json:"server"`
+	Connected bool      `json:"connected"`
+	Verified  bool      `json:"verified"`
+	Since     time.Time `json:"since,omitempty"`
+	Filter    string    `json:"filter"`
+	LastRx    time.Time `json:"last_rx,omitempty"`
+}
 
 // Client connects to one of Servers and delivers received lines.
 type Client struct {
@@ -29,6 +48,17 @@ type Client struct {
 	conn     net.Conn
 	w        *bufio.Writer
 	verified bool
+	server   string
+	since    time.Time
+	lastRx   time.Time
+}
+
+// Status returns the current connection state.
+func (c *Client) Status() Status {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return Status{Server: c.server, Connected: c.w != nil, Verified: c.verified,
+		Since: c.since, Filter: c.Filter, LastRx: c.lastRx}
 }
 
 // ErrNotConnected is returned by Send while disconnected.
@@ -74,7 +104,9 @@ func (c *Client) session(ctx context.Context, srv string, handle func(string)) e
 
 	c.mu.Lock()
 	c.conn, c.w, c.verified = conn, bufio.NewWriter(conn), false
+	c.server, c.since = srv, time.Now()
 	c.mu.Unlock()
+	mConnects.Inc()
 	defer func() {
 		c.mu.Lock()
 		c.conn, c.w, c.verified = nil, nil, false
@@ -115,6 +147,10 @@ func (c *Client) session(ctx context.Context, srv string, handle func(string)) e
 			}
 			continue
 		}
+		mRx.Inc()
+		c.mu.Lock()
+		c.lastRx = time.Now()
+		c.mu.Unlock()
 		handle(line)
 	}
 }
@@ -138,9 +174,15 @@ func (c *Client) Send(line string) error {
 		return ErrNotConnected
 	}
 	if !c.verified && !strings.HasPrefix(line, "#") {
+		mTxErr.Inc()
 		return errors.New("aprsis: login not verified")
 	}
-	return c.write(line)
+	if err := c.write(line); err != nil {
+		mTxErr.Inc()
+		return err
+	}
+	mTx.Inc()
+	return nil
 }
 
 // SetFilter changes the server-side filter on the live connection and

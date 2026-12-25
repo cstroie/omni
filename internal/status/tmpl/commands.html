@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Name}} APRS bot commands</title>{{template "style"}}</head>
+<body><main>
+<h1>{{.Name}} APRS bot</h1>
+<p class="sub">Multi-service APRS message bot{{if .Owner}}, operated by {{.Owner}}{{end}}. Version {{.Version}}.</p>
+
+<h2>How to use</h2>
+<p>Send an APRS message addressed to <code>{{.Name}}</code> from any APRS radio, APRSdroid or
+APRS-IS client. The bot acknowledges, then replies in up to {{.MaxParts}} messages of 67 characters.
+Send <code>?</code> for the command list or <code>? &lt;command&gt;</code> for help on one.</p>
+<ul>
+<li><b>loc</b> can be a callsign (<code>YO6XXX-9</code>), a grid locator (<code>KN25tp</code>),
+coordinates (<code>45.65,25.59</code>) or a place with optional country code (<code>paris fr</code>).
+Leave it out to use your own last APRS position.</li>
+<li>Add <code>imperial</code> (or <code>imp</code>) or <code>metric</code> at the end to choose units.</li>
+<li>Times are UTC. Wait for the ack before sending the next message; repeated unknown commands are ignored.</li>
+</ul>
+
+<h2>Commands</h2>
+<table><tr><th>Command</th><th>Aliases</th><th>Usage</th></tr>
+{{range .Commands}}<tr><td><code>{{.Name}}</code></td><td>{{join .Aliases ", "}}</td><td>{{.Help}}</td></tr>
+{{end}}</table>
+
+<h2>Privacy</h2>
+<p>APRS is public and unencrypted: never send passwords or private data. Stations that use the bot
+have their APRS position reports received by it for {{.TrackDays}} days so location commands work; positions are
+not shared beyond what the APRS network already publishes.</p>
+<p class="muted">Machine-readable list: <a href="/commands.json">/commands.json</a></p>
+</main></body></html>
