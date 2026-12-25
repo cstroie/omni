@@ -82,6 +82,10 @@ upstream table shows failures.
 
 ## Known limitations
 
+- [ ] SIGHUP reload applies only `log.level`; every other config change
+      needs a restart, which drops the APRS-IS link. Apply safe changes
+      live (rate limits, units, gateway lists, disabled commands, beacon,
+      API keys) and say in the log which ones still need a restart.
 - [ ] `sms.header` is a comma-separated list, so header values cannot
       contain commas.
 - [ ] APRS-IS source calls are unauthenticated: admin and gateway access
