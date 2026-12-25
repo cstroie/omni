@@ -84,10 +84,10 @@ upstream table shows failures.
       e.g. "Judeoul" for "Judetul"); repeatermap.de not checked separately
 - [x] Overpass API: `out center` output (`near fuel`, `near pharmacy`; the
       502s and timeouts earlier were an Overpass outage)
-- [ ] findu.com `wxnear.cgi` returns an empty page for every query (even
-      New York), so `cwop` never finds a station near a location; `cwop
-      <station>` still works through aprs.fi `what=wx`. See "cwop without
-      findu.com" below.
+- [x] findu.com `wxnear.cgi`: rows link to `wxpage.cgi?call=` (the parser
+      looked for `wx.cgi`, so `cwop` found no station). findu answers
+      curl's default user agent with an empty page, which looked like an
+      outage; the bot's user agent gets the full list.
 - [x] SatNOGS DB transmitters and CelesTrak TLE groups
 - [x] SondeHub `/sondes`: fields confirmed; `sonde <serial>` now uses the
       3-hour worldwide list (`/sondes?last=10800`), not the predictor
@@ -104,7 +104,6 @@ upstream table shows failures.
 - [ ] Localisation (`set lang xx`) for fixed bot texts.
 - [ ] Inbound SMS (provider webhooks; needs an HTTP endpoint on the private
       listener).
-- [ ] `cwop` without findu.com: a nearest-station source that is reliable.
 - [ ] Deep-space orbits (SDP4) for high satellites; `satpass` now declines them.
 - [x] Status page: pending store-and-forward messages (no text), groups
       and members, gateway use today; plugins add sections with

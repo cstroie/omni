@@ -24,7 +24,8 @@ func (cmd) Help() string {
 	return "cwop [station/loc]: APRS/CWOP weather station report, nearest by default"
 }
 
-var callRe = regexp.MustCompile(`(?i)wx\.cgi\?call=([A-Z0-9-]{3,12})`)
+// findu.com links each row to wxpage.cgi?call= (older pages: wx.cgi).
+var callRe = regexp.MustCompile(`(?i)wx(?:page)?\.cgi\?call=([A-Z0-9-]{3,12})`)
 
 func (cmd) Run(c *bot.Ctx) ([]string, error) {
 	if key, _ := c.Bot.Loc.APRSfi(); key == "" {
@@ -53,16 +54,16 @@ func (cmd) Run(c *bot.Ctx) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if w == "" {
+	if w == nil {
 		return []string{"No weather data for " + station}, nil
 	}
 	if ref != nil {
 		if sp, err := c.Bot.Loc.Station(c, station); err == nil {
-			w += fmt.Sprintf(" (%.0fkm %s)", geo.Distance(ref.Lat, ref.Lon, sp.Lat, sp.Lon),
-				geo.Compass(geo.Bearing(ref.Lat, ref.Lon, sp.Lat, sp.Lon)))
+			w = append(w, fmt.Sprintf("(%.0fkm %s)", geo.Distance(ref.Lat, ref.Lon, sp.Lat, sp.Lon),
+				geo.Compass(geo.Bearing(ref.Lat, ref.Lon, sp.Lat, sp.Lon))))
 		}
 	}
-	return []string{w}, nil
+	return bot.Pack(w, " ", 67), nil
 }
 
 func nearest(c *bot.Ctx, lat, lon float64) (string, error) {
@@ -76,10 +77,17 @@ func nearest(c *bot.Ctx, lat, lon float64) (string, error) {
 	if m := callRe.FindSubmatch(body); m != nil {
 		return strings.ToUpper(string(m[1])), nil
 	}
+	// findu.com often answers 200 with an empty page (a few bytes):
+	// that is an outage, not "no station near".
+	if len(strings.TrimSpace(string(body))) < 100 {
+		return "", fmt.Errorf("findu.com sent an empty page, try later or name a station")
+	}
 	return "", nil
 }
 
-func report(c *bot.Ctx, station string) (string, error) {
+// report returns the station's latest weather as items ("EW1234 7m ago:",
+// "-2.3C", "RH88%", ...), or nil when aprs.fi has none.
+func report(c *bot.Ctx, station string) ([]string, error) {
 	key, base := c.Bot.Loc.APRSfi()
 	u := base + "?" + url.Values{
 		"name": {station}, "what": {"wx"}, "apikey": {key}, "format": {"json"},
@@ -101,22 +109,22 @@ func report(c *bot.Ctx, station string) (string, error) {
 		} `json:"entries"`
 	}
 	if err := c.Bot.Web.GetJSON(c, u, 5*time.Minute, &r); err != nil {
-		return "", fmt.Errorf("aprs.fi: %w", err)
+		return nil, fmt.Errorf("aprs.fi: %w", err)
 	}
 	if r.Result != "ok" {
-		return "", fmt.Errorf("aprs.fi: %s", r.Description)
+		return nil, fmt.Errorf("aprs.fi: %s", r.Description)
 	}
 	if len(r.Entries) == 0 {
-		return "", nil
+		return nil, nil
 	}
 	e := r.Entries[0]
 	f := func(s string) (float64, bool) {
 		v, err := strconv.ParseFloat(s, 64)
 		return v, err == nil
 	}
-	parts := []string{e.Name}
+	parts := []string{e.Name + ":"}
 	if t, err := strconv.ParseInt(e.Time, 10, 64); err == nil {
-		parts = append(parts, ago(time.Unix(t, 0))+":")
+		parts[0] = e.Name + " " + ago(time.Unix(t, 0)) + ":"
 	}
 	if v, ok := f(e.Temp); ok {
 		if c.Imperial {
@@ -128,7 +136,10 @@ func report(c *bot.Ctx, station string) (string, error) {
 	if v, ok := f(e.Humidity); ok {
 		parts = append(parts, fmt.Sprintf("RH%.0f%%", v))
 	}
-	if v, ok := f(e.Wind); ok {
+	gust, _ := f(e.Gust)
+	if v, ok := f(e.Wind); ok && v < 0.5 && gust < 0.5 {
+		parts = append(parts, "calm")
+	} else if ok {
 		dir := ""
 		if d, ok := f(e.WindDir); ok && v > 0 {
 			dir = geo.Compass(d) + " "
@@ -147,7 +158,9 @@ func report(c *bot.Ctx, station string) (string, error) {
 		}
 		parts = append(parts, s+unit)
 	}
-	if v, ok := f(e.Pressure); ok && v > 0 {
+	// Sea-level pressure outside 870-1090 hPa is a station error (some
+	// send mmHg or station pressure): leave it out.
+	if v, ok := f(e.Pressure); ok && v >= 870 && v <= 1090 {
 		parts = append(parts, fmt.Sprintf("%.0fhPa", v))
 	}
 	if v, ok := f(e.Rain24h); ok && v > 0 {
@@ -155,10 +168,10 @@ func report(c *bot.Ctx, station string) (string, error) {
 	} else if v, ok := f(e.Rain1h); ok && v > 0 {
 		parts = append(parts, fmt.Sprintf("rain1h %.1fmm", v))
 	}
-	if len(parts) <= 2 {
-		return "", nil
+	if len(parts) <= 1 {
+		return nil, nil
 	}
-	return strings.Join(parts, " "), nil
+	return parts, nil
 }
 
 func ago(t time.Time) string {
