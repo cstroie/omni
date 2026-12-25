@@ -6,7 +6,7 @@
 # APRS alias users send messages to.
 name = OMNI
 # Operator callsign (required; used for station identification).
-owner = N0CALL
+owner = YO3JAZ
 # Public command list URL, shown by "?" when the list is too long.
 #help_url = https://omni.example.org/commands
 # Extra admin callsigns (any SSID), comma separated.
