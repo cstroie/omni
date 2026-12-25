@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -122,7 +123,11 @@ var changeRe = regexp.MustCompile(`^(TEMPO|BECMG|NOSIG|RMK|PROB\d\d|FM\d{6})$`)
 
 // lines splits a report into messages before its change groups, so a
 // group (TEMPO 2512/2514 5000 -RA BR) is never cut across two messages.
-func lines(report string) []string {
+// TAF groups that are already over are left out; short groups share a
+// message when they fit.
+func lines(report string) []string { return linesAt(report, time.Now().UTC()) }
+
+func linesAt(report string, now time.Time) []string {
 	var groups []string
 	cur := ""
 	for _, w := range strings.Fields(report) {
@@ -140,7 +145,81 @@ func lines(report string) []string {
 	if cur != "" {
 		groups = append(groups, cur)
 	}
-	return bot.Pack(groups, " ", 67)
+	return bot.Pack(current(groups, now), " ", 67)
+}
+
+// periodRe is a TAF validity period: DDHH/DDHH.
+var periodRe = regexp.MustCompile(`^(\d{2})(\d{2})/(\d{2})(\d{2})$`)
+
+// current drops change groups that no longer apply: TEMPO and PROB
+// groups whose period is over, and FM groups replaced by a later FM that
+// has started. BECMG groups stay: once their period ends, their
+// conditions are the ones in force. The first group is always kept.
+func current(groups []string, now time.Time) []string {
+	out := groups[:1:1]
+	for i, g := range groups[1:] {
+		f := strings.Fields(g)
+		if strings.HasPrefix(f[0], "FM") {
+			if next := laterFM(groups[i+2:], now); !next.IsZero() && !now.Before(next) {
+				continue
+			}
+		} else if f[0] != "BECMG" && len(f) > 1 {
+			p := f[1]
+			if len(f) > 2 && strings.HasPrefix(f[0], "PROB") && !periodRe.MatchString(p) {
+				p = f[2] // PROB30 TEMPO DDHH/DDHH
+			}
+			if m := periodRe.FindStringSubmatch(p); m != nil {
+				if end := dayHour(now, m[3], m[4]); !end.IsZero() && !now.Before(end) {
+					continue
+				}
+			}
+		}
+		out = append(out, g)
+	}
+	return out
+}
+
+// laterFM is the start of the first FM group in gs, zero if none.
+func laterFM(gs []string, now time.Time) time.Time {
+	for _, g := range gs {
+		if w := strings.Fields(g)[0]; len(w) == 8 && strings.HasPrefix(w, "FM") {
+			return dayHourMin(now, w[2:4], w[4:6], w[6:8])
+		}
+	}
+	return time.Time{}
+}
+
+func dayHour(now time.Time, dd, hh string) time.Time { return dayHourMin(now, dd, hh, "00") }
+
+// dayHourMin places day DD, HH:MM in the month nearest to now (a TAF
+// spans at most 30 hours, so it may cross a month end). HH may be 24.
+func dayHourMin(now time.Time, dd, hh, mm string) time.Time {
+	d, err1 := strconv.Atoi(dd)
+	h, err2 := strconv.Atoi(hh)
+	m, err3 := strconv.Atoi(mm)
+	if err1 != nil || err2 != nil || err3 != nil || d < 1 || d > 31 || h > 24 || m > 59 {
+		return time.Time{}
+	}
+	best := time.Time{}
+	for _, off := range []int{-1, 0, 1} {
+		first := time.Date(now.Year(), now.Month()+time.Month(off), 1, 0, 0, 0, 0, time.UTC)
+		if d > first.AddDate(0, 1, -1).Day() {
+			continue // no such day in that month
+		}
+		// time.Date turns hour 24 into 00 of the next day.
+		t := time.Date(first.Year(), first.Month(), d, h, m, 0, 0, time.UTC)
+		if best.IsZero() || abs(t.Sub(now)) < abs(best.Sub(now)) {
+			best = t
+		}
+	}
+	return best
+}
+
+func abs(d time.Duration) time.Duration {
+	if d < 0 {
+		return -d
+	}
+	return d
 }
 
 func lastWord(s string) string { return s[strings.LastIndexByte(s, ' ')+1:] }
