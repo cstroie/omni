@@ -65,3 +65,29 @@ func TestSections(t *testing.T) {
 		t.Error(s)
 	}
 }
+
+func TestReplace(t *testing.T) {
+	c, n := New(), New()
+	c.Parse(strings.NewReader("[a]\nx = 1\ny = 2\n"))
+	n.Parse(strings.NewReader("[a]\nx = 1\ny = 3\nz = 4\n"))
+	if got := strings.Join(c.Replace(n), ","); got != "a.y,a.z" {
+		t.Errorf("changed %q", got)
+	}
+	n2 := New()
+	n2.Parse(strings.NewReader("[a]\nx = 1\n"))
+	if got := strings.Join(c.Replace(n2), ","); got != "a.y,a.z" || c.Has("a.z") {
+		t.Errorf("removed %q", got)
+	}
+	// Readers may run during a replace.
+	done := make(chan bool)
+	go func() {
+		for i := 0; i < 1000; i++ {
+			c.String("a.x", "")
+		}
+		done <- true
+	}()
+	for i := 0; i < 100; i++ {
+		c.Replace(n)
+	}
+	<-done
+}

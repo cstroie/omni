@@ -78,6 +78,33 @@ func TestDisable(t *testing.T) {
 	}
 }
 
+func TestReloadWhileHandling(t *testing.T) {
+	b := newBot(t, "[bot]\nrate_burst = 1000")
+	off, on := config.New(), config.New()
+	off.Parse(strings.NewReader("[bot]\nrate_burst = 1000\ndisable = echo"))
+	on.Parse(strings.NewReader("[bot]\nrate_burst = 1000"))
+	done := make(chan bool)
+	go func() {
+		for i := 0; i < 200; i++ {
+			b.Handle(context.Background(), "YO6XXX", "e hi")
+			b.CommandList()
+		}
+		done <- true
+	}()
+	for i := 0; i < 50; i++ {
+		b.Conf.Replace(off)
+		b.Reload()
+		b.Conf.Replace(on)
+		b.Reload()
+	}
+	<-done
+	b.Conf.Replace(off)
+	b.Reload()
+	if got := b.Handle(context.Background(), "YO6NEW", "e hi"); len(got) != 1 || !strings.HasPrefix(got[0], "Unknown command") {
+		t.Errorf("disabled after reload: %q", got)
+	}
+}
+
 func TestLimiter(t *testing.T) {
 	l := newLimiter(2, 10*time.Second)
 	now := time.Unix(0, 0)

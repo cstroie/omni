@@ -27,7 +27,7 @@ func (cmd) Help() string {
 var callRe = regexp.MustCompile(`(?i)wx\.cgi\?call=([A-Z0-9-]{3,12})`)
 
 func (cmd) Run(c *bot.Ctx) ([]string, error) {
-	if c.Bot.Loc.APRSfiKey == "" {
+	if key, _ := c.Bot.Loc.APRSfi(); key == "" {
 		return nil, fmt.Errorf("cwop needs an aprs.fi key")
 	}
 	arg := strings.TrimSpace(c.Text)
@@ -80,8 +80,9 @@ func nearest(c *bot.Ctx, lat, lon float64) (string, error) {
 }
 
 func report(c *bot.Ctx, station string) (string, error) {
-	u := c.Bot.Loc.APRSfiURL + "?" + url.Values{
-		"name": {station}, "what": {"wx"}, "apikey": {c.Bot.Loc.APRSfiKey}, "format": {"json"},
+	key, base := c.Bot.Loc.APRSfi()
+	u := base + "?" + url.Values{
+		"name": {station}, "what": {"wx"}, "apikey": {key}, "format": {"json"},
 	}.Encode()
 	var r struct {
 		Result      string `json:"result"`

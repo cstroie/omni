@@ -12,11 +12,14 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
-// Config maps "section.key" to a value.
+// Config maps "section.key" to a value. It is safe for concurrent use:
+// Replace swaps in a reloaded file while commands read it.
 type Config struct {
+	mu   sync.RWMutex
 	vals map[string]string
 }
 
@@ -56,6 +59,7 @@ func (c *Config) Merge(path string) error {
 // Parse reads INI data from r into c.
 func (c *Config) Parse(r io.Reader) error {
 	sec := ""
+	vals := map[string]string{}
 	sc := bufio.NewScanner(r)
 	n := 0
 	for sc.Scan() {
@@ -83,20 +87,90 @@ func (c *Config) Parse(r io.Reader) error {
 		if k == "" {
 			return fmt.Errorf("line %d: empty key", n)
 		}
-		c.vals[sec+"."+k] = v
+		vals[sec+"."+k] = v
 	}
-	return sc.Err()
+	if err := sc.Err(); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k, v := range vals {
+		c.vals[k] = v
+	}
+	return nil
+}
+
+// get returns the raw value of key.
+func (c *Config) get(key string) (string, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	v, ok := c.vals[strings.ToLower(key)]
+	return v, ok
+}
+
+// Replace makes c hold exactly the keys of n (a reloaded file), and
+// returns the keys whose values changed, were added or were removed,
+// sorted.
+func (c *Config) Replace(n *Config) []string {
+	n.mu.RLock()
+	vals := make(map[string]string, len(n.vals))
+	for k, v := range n.vals {
+		vals[k] = v
+	}
+	n.mu.RUnlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var changed []string
+	for k, v := range vals {
+		if old, ok := c.vals[k]; !ok || old != v {
+			changed = append(changed, k)
+		}
+	}
+	for k := range c.vals {
+		if _, ok := vals[k]; !ok {
+			changed = append(changed, k)
+		}
+	}
+	c.vals = vals
+	sort.Strings(changed)
+	return changed
 }
 
 // Set assigns a value.
-func (c *Config) Set(key, val string) { c.vals[strings.ToLower(key)] = val }
+func (c *Config) Set(key, val string) {
+	c.mu.Lock()
+	c.vals[strings.ToLower(key)] = val
+	c.mu.Unlock()
+}
+
+// Delete removes key.
+func (c *Config) Delete(key string) {
+	c.mu.Lock()
+	delete(c.vals, strings.ToLower(key))
+	c.mu.Unlock()
+}
+
+// Lookup returns the value of key and whether it is set.
+func (c *Config) Lookup(key string) (string, bool) { return c.get(key) }
+
+// Keys returns all keys ("section.key"), sorted.
+func (c *Config) Keys() []string {
+	c.mu.RLock()
+	out := make([]string, 0, len(c.vals))
+	for k := range c.vals {
+		out = append(out, k)
+	}
+	c.mu.RUnlock()
+	sort.Strings(out)
+	return out
+}
 
 // Has reports whether key is set.
-func (c *Config) Has(key string) bool { _, ok := c.vals[strings.ToLower(key)]; return ok }
+func (c *Config) Has(key string) bool { _, ok := c.get(key); return ok }
 
 // String returns the value of key or def.
 func (c *Config) String(key, def string) string {
-	if v, ok := c.vals[strings.ToLower(key)]; ok {
+	if v, ok := c.get(key); ok {
 		return v
 	}
 	return def
@@ -104,7 +178,7 @@ func (c *Config) String(key, def string) string {
 
 // Int returns the integer value of key or def.
 func (c *Config) Int(key string, def int) int {
-	if v, ok := c.vals[strings.ToLower(key)]; ok {
+	if v, ok := c.get(key); ok {
 		if i, err := strconv.Atoi(v); err == nil {
 			return i
 		}
@@ -114,7 +188,7 @@ func (c *Config) Int(key string, def int) int {
 
 // Float returns the float value of key or def.
 func (c *Config) Float(key string, def float64) float64 {
-	if v, ok := c.vals[strings.ToLower(key)]; ok {
+	if v, ok := c.get(key); ok {
 		if f, err := strconv.ParseFloat(v, 64); err == nil {
 			return f
 		}
@@ -124,7 +198,7 @@ func (c *Config) Float(key string, def float64) float64 {
 
 // Bool returns the boolean value of key or def.
 func (c *Config) Bool(key string, def bool) bool {
-	if v, ok := c.vals[strings.ToLower(key)]; ok {
+	if v, ok := c.get(key); ok {
 		switch strings.ToLower(v) {
 		case "1", "yes", "true", "on":
 			return true
@@ -137,7 +211,7 @@ func (c *Config) Bool(key string, def bool) bool {
 
 // Duration returns the duration value of key (e.g. "30s", "5m") or def.
 func (c *Config) Duration(key string, def time.Duration) time.Duration {
-	if v, ok := c.vals[strings.ToLower(key)]; ok {
+	if v, ok := c.get(key); ok {
 		if d, err := time.ParseDuration(v); err == nil {
 			return d
 		}
@@ -147,7 +221,7 @@ func (c *Config) Duration(key string, def time.Duration) time.Duration {
 
 // List returns a comma-separated value as trimmed, non-empty items.
 func (c *Config) List(key string) []string {
-	v, ok := c.vals[strings.ToLower(key)]
+	v, ok := c.get(key)
 	if !ok {
 		return nil
 	}
@@ -166,6 +240,8 @@ func (c *Config) Sections(prefix string) []string {
 	p := strings.ToLower(prefix) + "."
 	seen := map[string]bool{}
 	var out []string
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	for k := range c.vals {
 		if !strings.HasPrefix(k, p) {
 			continue

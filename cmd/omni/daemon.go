@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -56,10 +57,27 @@ type daemon struct {
 	eng      *msg.Engine
 	bot      *bot.Bot
 	name     string
-	maxParts int
 	tx       chan string
 	track    *tracker
 	wg       sync.WaitGroup
+	services []string // started services, by name
+}
+
+// restartKeys are settings read once at startup: a reload reports when
+// they change and keeps their old values.
+var restartKeys = []string{"aprsis.call", "aprsis.servers", "aprsis.passcode",
+	"aprsis.filter", "aprsis.track_keep", "aprsis.track_max", "aprsis.keys",
+	"bot.name", "bot.owner", "bot.keys", "store.dir", "http.listen", "http.public_listen",
+	"mail.maildir", "mail.poll"}
+
+// needsRestart reports whether a change to key k cannot be applied live.
+// The Telegram poller only starts with a token: setting the first one
+// needs a restart, changing it does not.
+func needsRestart(conf *config.Config, k string) bool {
+	if k == "telegram.token" {
+		return conf.String(k, "") == ""
+	}
+	return slices.Contains(restartKeys, k)
 }
 
 func runDaemon(ctx context.Context, conf *config.Config, log *slog.Logger, confPath string) error {
@@ -86,9 +104,8 @@ func runDaemon(ctx context.Context, conf *config.Config, log *slog.Logger, confP
 
 	d := &daemon{
 		conf: conf, log: log, name: name,
-		maxParts: conf.Int("bot.max_parts", 3),
-		eng:      msg.NewEngine(),
-		tx:       make(chan string, 256),
+		eng: msg.NewEngine(),
+		tx:  make(chan string, 256),
 		is: &aprsis.Client{Servers: servers, Call: login, Pass: pass, Filter: filter,
 			Software: "OMNI", Version: version, Log: log},
 	}
@@ -105,6 +122,7 @@ func runDaemon(ctx context.Context, conf *config.Config, log *slog.Logger, confP
 
 	for _, s := range d.bot.Services() {
 		s := s
+		d.services = append(d.services, s.Name())
 		d.wg.Add(1)
 		go func() {
 			defer d.wg.Done()
@@ -126,7 +144,6 @@ func runDaemon(ctx context.Context, conf *config.Config, log *slog.Logger, confP
 
 // transmitter paces outgoing lines.
 func (d *daemon) transmitter(ctx context.Context) {
-	gap := d.conf.Duration("aprsis.tx_gap", 1500*time.Millisecond)
 	for {
 		select {
 		case <-ctx.Done():
@@ -140,7 +157,7 @@ func (d *daemon) transmitter(ctx context.Context) {
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(gap):
+			case <-time.After(d.conf.Duration("aprsis.tx_gap", 1500*time.Millisecond)):
 			}
 		}
 	}
@@ -162,7 +179,9 @@ func (d *daemon) SendRaw(payload string) { d.queue(payload) }
 // SendMessage implements bot.Sender: segment, assign ids, track for retry.
 func (d *daemon) SendMessage(to, text string) { d.reply(to, []string{text}) }
 
-func (d *daemon) reply(to string, lines []string) { d.replyN(to, lines, d.maxParts) }
+func (d *daemon) reply(to string, lines []string) {
+	d.replyN(to, lines, d.conf.Int("bot.max_parts", 3))
+}
 
 // replyN sends lines in at most max message parts.
 func (d *daemon) replyN(to string, lines []string, max int) {
@@ -196,6 +215,10 @@ func (d *daemon) scheduler(ctx context.Context, hup <-chan os.Signal, confPath s
 			d.beacon()
 		case <-hup:
 			d.reload(confPath)
+			if e := d.conf.Duration("beacon.interval", 30*time.Minute); e != every && e > 0 {
+				every = e
+				beacon.Reset(every)
+			}
 		}
 	}
 }
@@ -216,15 +239,64 @@ func (d *daemon) beacon() {
 	d.queue(aprs.StatusPayload(status))
 }
 
-// reload re-reads log level and rate settings that are safe to change live.
+// reload re-reads the configuration files and applies them live. Keys
+// read only at startup (restartKeys, and the set of services) keep their
+// old values; the log says which of them changed. Values are never
+// logged, only key names: keys.conf holds secrets.
 func (d *daemon) reload(path string) {
 	conf, err := loadConfig(path, false)
 	if err != nil {
-		d.log.Error("reload failed", "err", err)
+		d.log.Error("reload failed, config unchanged", "err", err)
 		return
 	}
-	setLogLevel(conf)
-	d.log.Info("config reloaded (log level); restart for other changes")
+	var restart []string
+	for _, k := range keysOf(d.conf, conf) {
+		if needsRestart(d.conf, k) {
+			restart = append(restart, k)
+			if v, ok := d.conf.Lookup(k); ok {
+				conf.Set(k, v)
+			} else {
+				conf.Delete(k)
+			}
+		}
+	}
+	changed := d.conf.Replace(conf)
+	setLogLevel(d.conf)
+	d.bot.Reload()
+	var now []string
+	for _, s := range d.bot.Services() {
+		now = append(now, s.Name())
+	}
+	if strings.Join(now, ",") != strings.Join(d.services, ",") {
+		restart = append(restart, "bot.disable (services)")
+	}
+	if len(changed) == 0 && len(restart) == 0 {
+		d.log.Info("config reloaded, no changes")
+		return
+	}
+	if len(changed) > 0 {
+		d.log.Info("config reloaded", "applied", strings.Join(changed, ","))
+	}
+	if len(restart) > 0 {
+		d.log.Warn("config changes need a restart", "keys", strings.Join(restart, ","))
+	}
+}
+
+// keysOf returns the keys that differ between a and b.
+func keysOf(a, b *config.Config) []string {
+	var out []string
+	for _, k := range a.Keys() {
+		va, _ := a.Lookup(k)
+		if vb, ok := b.Lookup(k); !ok || va != vb {
+			out = append(out, k)
+		}
+	}
+	for _, k := range b.Keys() {
+		if !a.Has(k) {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // receive handles one APRS-IS line.

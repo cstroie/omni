@@ -170,5 +170,5 @@ interval = 30m
 dir = /var/lib/omni
 
 [log]
-# debug, info, warn, error (reload with SIGHUP)
+# debug, info, warn, error (SIGHUP applies changes; see INSTALL.md)
 level = info

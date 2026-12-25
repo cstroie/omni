@@ -66,12 +66,40 @@ type Resolver struct {
 	heard map[string]Pos
 }
 
+// APRSfi returns the aprs.fi API key and URL; the key is "" when
+// aprs.fi lookups are off.
+func (r *Resolver) APRSfi() (key, url string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.APRSfiKey, r.APRSfiURL
+}
+
+// Default source URLs.
+const (
+	DefaultAPRSfiURL = "https://api.aprs.fi/api/get"
+	DefaultGeoURL    = "https://geocoding-api.open-meteo.com/v1/search"
+)
+
+// SetSources sets the aprs.fi key and URL and the geocoder URL (""
+// turns geocoding off); a configuration reload calls it.
+func (r *Resolver) SetSources(key, aprsfiURL, geoURL string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.APRSfiKey, r.APRSfiURL, r.GeoURL = key, aprsfiURL, geoURL
+}
+
+func (r *Resolver) geoURL() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.GeoURL
+}
+
 // NewResolver returns a resolver with defaults.
 func NewResolver(w *web.Client, b *store.Bucket, aprsfiKey string) *Resolver {
 	r := &Resolver{
 		Web: w, Bucket: b, APRSfiKey: aprsfiKey,
-		APRSfiURL: "https://api.aprs.fi/api/get",
-		GeoURL:    "https://geocoding-api.open-meteo.com/v1/search",
+		APRSfiURL: DefaultAPRSfiURL,
+		GeoURL:    DefaultGeoURL,
 		FreshAge:  30 * time.Minute,
 		MaxAge:    30 * 24 * time.Hour,
 		heard:     map[string]Pos{},
@@ -131,13 +159,14 @@ func (r *Resolver) Station(ctx context.Context, call string) (Pos, error) {
 	r.mu.Lock()
 	h, ok := r.heard[call]
 	r.mu.Unlock()
+	key, _ := r.APRSfi()
 	if ok {
 		h.Source = "heard"
-		if now.Sub(h.Time) < r.FreshAge || r.APRSfiKey == "" {
+		if now.Sub(h.Time) < r.FreshAge || key == "" {
 			return r.age(h, now)
 		}
 	}
-	if r.APRSfiKey == "" {
+	if key == "" {
 		return Pos{}, ErrUnknown
 	}
 	a, err := r.aprsfi(ctx, call)
@@ -161,8 +190,9 @@ func (r *Resolver) age(p Pos, now time.Time) (Pos, error) {
 }
 
 func (r *Resolver) aprsfi(ctx context.Context, call string) (Pos, error) {
-	u := r.APRSfiURL + "?" + url.Values{
-		"name": {call}, "what": {"loc"}, "apikey": {r.APRSfiKey}, "format": {"json"},
+	key, base := r.APRSfi()
+	u := base + "?" + url.Values{
+		"name": {call}, "what": {"loc"}, "apikey": {key}, "format": {"json"},
 	}.Encode()
 	var resp struct {
 		Result      string `json:"result"`
@@ -262,7 +292,8 @@ func (r *Resolver) Resolve(ctx context.Context, sender, arg string) (Pos, error)
 // Geocode looks up a place name. A trailing 2-letter word is taken as an
 // ISO country code: "paris fr", "brasov ro".
 func (r *Resolver) Geocode(ctx context.Context, place string) (Pos, error) {
-	if r.GeoURL == "" {
+	geo := r.geoURL()
+	if geo == "" {
 		return Pos{}, errors.New("geocoding disabled")
 	}
 	q := url.Values{"count": {"1"}, "language": {"en"}, "format": {"json"}}
@@ -280,7 +311,7 @@ func (r *Resolver) Geocode(ctx context.Context, place string) (Pos, error) {
 			Country string  `json:"country_code"`
 		} `json:"results"`
 	}
-	if err := r.Web.GetJSON(ctx, r.GeoURL+"?"+q.Encode(), 24*time.Hour, &resp); err != nil {
+	if err := r.Web.GetJSON(ctx, geo+"?"+q.Encode(), 24*time.Hour, &resp); err != nil {
 		return Pos{}, fmt.Errorf("geocode: %w", err)
 	}
 	if len(resp.Results) == 0 {

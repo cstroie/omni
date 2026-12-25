@@ -109,7 +109,7 @@ systemd:
 ```
 make install-systemd && systemctl daemon-reload && systemctl enable --now omni
 journalctl -u omni -f
-systemctl reload omni           # SIGHUP: reload log level
+systemctl reload omni           # SIGHUP: apply config changes live (see INSTALL.md)
 ```
 
 OpenRC:

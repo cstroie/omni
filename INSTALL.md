@@ -133,12 +133,22 @@ Options (config path, user, log file, extra flags) are in `/etc/conf.d/omni`.
 
 ### Reload and stop
 
-SIGHUP rereads the configuration but applies only `log.level`, without
-dropping the APRS-IS link. Any other change needs a restart:
+SIGHUP rereads `omni.conf` and `keys.conf` and applies them without
+dropping the APRS-IS link: log level, rate limits, `max_parts`, admins,
+disabled commands, `[exec.*]` commands, API keys, gateway settings,
+beacon text and interval, and the settings commands read on each call.
+
+These are read only at startup and need a restart: `bot.name`,
+`bot.owner`, `bot.keys`, `aprsis.call`, `servers`, `passcode`, `filter`,
+`track_keep`, `track_max`, `store.dir`, `http.listen`,
+`http.public_listen`, `mail.maildir`, `mail.poll`, the first
+`telegram.token`, and enabling or disabling a background service. A
+reload keeps their old values and logs which of them changed (key
+names only, never values). A file that does not parse is ignored.
 
 ```sh
-sudo systemctl reload omni      # or: sudo rc-service omni reload  (log level)
-sudo systemctl restart omni     # or: sudo rc-service omni restart (anything else)
+sudo systemctl reload omni      # or: sudo rc-service omni reload
+sudo systemctl restart omni     # or: sudo rc-service omni restart
 ```
 
 On stop (SIGTERM) it closes the store and exits.

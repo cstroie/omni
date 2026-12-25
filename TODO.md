@@ -110,10 +110,10 @@ upstream table shows failures.
 
 ## Known limitations
 
-- [ ] SIGHUP reload applies only `log.level`; every other config change
-      needs a restart, which drops the APRS-IS link. Apply safe changes
-      live (rate limits, units, gateway lists, disabled commands, beacon,
-      API keys) and say in the log which ones still need a restart.
+- [x] SIGHUP applies config changes live (limits, admins, disabled and
+      `[exec.*]` commands, API keys, gateways, beacon); keys read only at
+      startup keep their old value and the log names them (INSTALL.md).
+      Not yet tried on the live instance.
 - [x] A METAR longer than one message is cut before the temperature
       group (`... BKN200` / `02/M03 Q1018`), not at a random word.
 - [x] `satfreq` pages: one transmitter per message, the last one says how

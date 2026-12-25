@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cstroie/omni/internal/aprs"
@@ -46,7 +47,7 @@ type PartsLimiter interface{ MaxParts(b *Bot, def int) int }
 func (b *Bot) MaxParts(text string) int {
 	def := b.Conf.Int("bot.max_parts", 3)
 	word, _, _ := strings.Cut(strings.TrimSpace(text), " ")
-	if c, ok := b.cmds[strings.ToLower(word)]; ok {
+	if c, ok := b.Lookup(word); ok {
 		if l, ok := c.(PartsLimiter); ok {
 			return l.MaxParts(b, def)
 		}
@@ -197,15 +198,20 @@ type Bot struct {
 	Store   *store.Store
 	Log     *slog.Logger
 	Out     Sender
-	Timeout time.Duration
 	Web     *web.Client
 	Loc     *locate.Resolver
 	OnWatch func(call string) // set by the daemon: add call to the filter
 
-	cmds    map[string]Command
-	order   []string
+	cmds    atomic.Pointer[cmdSet] // swapped whole by Reload
 	limiter *limiter
 	unknown *limiter // suppresses stations sending repeated bad commands
+}
+
+// cmdSet is the enabled commands: by lower-case name and alias, and the
+// canonical names sorted.
+type cmdSet struct {
+	byName map[string]Command
+	order  []string
 }
 
 // New builds a bot from registered commands, minus those listed in
@@ -220,8 +226,6 @@ func New(conf *config.Config, st *store.Store, log *slog.Logger, out Sender, ver
 		Store:   st,
 		Log:     log,
 		Out:     out,
-		Timeout: conf.Duration("bot.timeout", 20*time.Second),
-		cmds:    map[string]Command{},
 		limiter: newLimiter(conf.Int("bot.rate_burst", 5), conf.Duration("bot.rate_every", 12*time.Second)),
 		unknown: newLimiter(3, 200*time.Second), // 3 per 10 minutes
 	}
@@ -233,14 +237,33 @@ func New(conf *config.Config, st *store.Store, log *slog.Logger, out Sender, ver
 			log.Warn("position store", "err", err)
 		}
 	}
-	b.Loc = locate.NewResolver(b.Web, pos, conf.String("aprsfi.key", ""))
-	if u := conf.String("aprsfi.url", ""); u != "" {
-		b.Loc.APRSfiURL = u
-	}
-	if conf.Has("geo.url") {
-		b.Loc.GeoURL = conf.String("geo.url", "")
-	}
+	b.Loc = locate.NewResolver(b.Web, pos, "")
 	b.Loc.Home = func(call string) string { return b.GetPrefs(call).Home }
+	b.apply()
+	return b
+}
+
+// Reload applies b.Conf after it has been replaced with a reloaded file:
+// enabled commands ([exec.*] and bot.disable), rate limits and lookup
+// sources. Settings that commands read on each call need nothing.
+// bot.name and bot.owner keep their startup values.
+func (b *Bot) Reload() { b.apply() }
+
+func (b *Bot) apply() {
+	conf := b.Conf
+	b.limiter.set(conf.Int("bot.rate_burst", 5), conf.Duration("bot.rate_every", 12*time.Second))
+	b.Loc.SetSources(conf.String("aprsfi.key", ""),
+		conf.String("aprsfi.url", locate.DefaultAPRSfiURL), conf.String("geo.url", locate.DefaultGeoURL))
+	b.cmds.Store(b.build())
+}
+
+// timeout is the time limit for one command (bot.timeout).
+func (b *Bot) timeout() time.Duration { return b.Conf.Duration("bot.timeout", 20*time.Second) }
+
+// build makes the command set from the registry and configuration.
+func (b *Bot) build() *cmdSet {
+	conf, log := b.Conf, b.Log
+	set := &cmdSet{byName: map[string]Command{}}
 	disabled := map[string]bool{}
 	for _, d := range conf.List("bot.disable") {
 		disabled[strings.ToLower(d)] = true
@@ -252,9 +275,9 @@ func New(conf *config.Config, st *store.Store, log *slog.Logger, out Sender, ver
 		if len(names) == 0 || disabled[names[0]] {
 			continue
 		}
-		b.order = append(b.order, names[0])
+		set.order = append(set.order, names[0])
 		for _, n := range names {
-			b.cmds[strings.ToLower(n)] = c
+			set.byName[strings.ToLower(n)] = c
 		}
 	}
 	for _, f := range factories {
@@ -263,20 +286,20 @@ func New(conf *config.Config, st *store.Store, log *slog.Logger, out Sender, ver
 			if len(names) == 0 || disabled[names[0]] {
 				continue
 			}
-			if _, dup := b.cmds[strings.ToLower(names[0])]; dup {
+			if _, dup := set.byName[strings.ToLower(names[0])]; dup {
 				log.Warn("configured command name already taken", "cmd", names[0])
 				continue
 			}
-			b.order = append(b.order, names[0])
+			set.order = append(set.order, names[0])
 			for _, n := range names {
-				if _, dup := b.cmds[strings.ToLower(n)]; !dup {
-					b.cmds[strings.ToLower(n)] = c
+				if _, dup := set.byName[strings.ToLower(n)]; !dup {
+					set.byName[strings.ToLower(n)] = c
 				}
 			}
 		}
 	}
-	sort.Strings(b.order)
-	return b
+	sort.Strings(set.order)
+	return set
 }
 
 // Services returns registered background services not disabled in config.
@@ -297,11 +320,11 @@ func (b *Bot) Services() []Service {
 }
 
 // Commands returns canonical command names, sorted.
-func (b *Bot) Commands() []string { return append([]string(nil), b.order...) }
+func (b *Bot) Commands() []string { return append([]string(nil), b.cmds.Load().order...) }
 
 // Lookup finds a command by name or alias.
 func (b *Bot) Lookup(name string) (Command, bool) {
-	c, ok := b.cmds[strings.ToLower(name)]
+	c, ok := b.cmds.Load().byName[strings.ToLower(name)]
 	return c, ok
 }
 
@@ -329,7 +352,7 @@ func (b *Bot) Handle(ctx context.Context, from, text string) []string {
 		b.record(from, "help", rest, 0, nil)
 		return b.help(rest)
 	}
-	cmd, ok := b.cmds[word]
+	cmd, ok := b.Lookup(word)
 	if !ok {
 		if lines, handled := b.fallback(ctx, from, text); handled {
 			return lines
@@ -356,7 +379,7 @@ func (b *Bot) Handle(ctx context.Context, from, text string) []string {
 			rest = strings.Join(args, " ")
 		}
 	}
-	cctx, cancel := context.WithTimeout(ctx, b.Timeout)
+	cctx, cancel := context.WithTimeout(ctx, b.timeout())
 	defer cancel()
 	c := &Ctx{Context: cctx, Bot: b, From: from, Cmd: word, Args: args, Text: rest, Imperial: imperial}
 	start := time.Now()
@@ -429,7 +452,7 @@ func (b *Bot) fallback(ctx context.Context, from, text string) ([]string, bool) 
 	fbs := append([]Fallback(nil), fallbacks...)
 	regMu.Unlock()
 	for _, f := range fbs {
-		cctx, cancel := context.WithTimeout(ctx, b.Timeout)
+		cctx, cancel := context.WithTimeout(ctx, b.timeout())
 		c := &Ctx{Context: cctx, Bot: b, From: from, Args: args, Text: strings.Join(args, " "), Imperial: imperial}
 		start := time.Now()
 		lines, ok, err := safeFallback(f, c)
@@ -479,9 +502,10 @@ type CommandInfo struct {
 
 // CommandList returns all enabled commands, sorted by name.
 func (b *Bot) CommandList() []CommandInfo {
-	out := make([]CommandInfo, 0, len(b.order))
-	for _, n := range b.order {
-		c := b.cmds[n]
+	set := b.cmds.Load()
+	out := make([]CommandInfo, 0, len(set.order))
+	for _, n := range set.order {
+		c := set.byName[n]
 		names := c.Names()
 		out = append(out, CommandInfo{Name: names[0], Aliases: names[1:], Help: c.Help()})
 	}
@@ -503,7 +527,7 @@ func (b *Bot) help(arg string) []string {
 		return b.helpPage(n)
 	}
 	if arg != "" {
-		c, ok := b.cmds[strings.ToLower(strings.Fields(arg)[0])]
+		c, ok := b.Lookup(strings.Fields(arg)[0])
 		if !ok {
 			return []string{fmt.Sprintf("No command %q. Send ? for list.", arg)}
 		}
@@ -528,7 +552,7 @@ func (b *Bot) helpPage(n int) []string {
 		w := append(append([]string{head}, names...), tail)
 		return Pack(w, " ", 67)
 	}
-	names := b.order
+	names := b.cmds.Load().order
 	for page, i := 1, 0; i < len(names) || page == 1; page++ {
 		head := "Cmds:"
 		if page > 1 {
