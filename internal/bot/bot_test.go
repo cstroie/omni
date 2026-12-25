@@ -190,3 +190,13 @@ func TestHelpOverflow(t *testing.T) {
 		}
 	}
 }
+
+func TestSourcesDefaults(t *testing.T) {
+	b := newBot(t, "[aprsfi]\nkey = k\nurl =\n[geo]\nurl =")
+	if k, u := b.Loc.APRSfi(); k != "k" || u == "" {
+		t.Errorf("empty aprsfi.url must keep the default: %q %q", k, u)
+	}
+	if _, err := b.Loc.Geocode(context.Background(), "paris"); err == nil || !strings.Contains(err.Error(), "disabled") {
+		t.Errorf("empty geo.url must turn geocoding off: %v", err)
+	}
+}

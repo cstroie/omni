@@ -281,8 +281,13 @@ func (b *Bot) Reload() { b.apply() }
 func (b *Bot) apply() {
 	conf := b.Conf
 	b.limiter.set(conf.Int("bot.rate_burst", 5), conf.Duration("bot.rate_every", 12*time.Second))
-	b.Loc.SetSources(conf.String("aprsfi.key", ""),
-		conf.String("aprsfi.url", locate.DefaultAPRSfiURL), conf.String("geo.url", locate.DefaultGeoURL))
+	// An empty aprsfi.url keeps the default; an empty geo.url turns
+	// geocoding off.
+	aprsfiURL := conf.String("aprsfi.url", "")
+	if aprsfiURL == "" {
+		aprsfiURL = locate.DefaultAPRSfiURL
+	}
+	b.Loc.SetSources(conf.String("aprsfi.key", ""), aprsfiURL, conf.String("geo.url", locate.DefaultGeoURL))
 	b.cmds.Store(b.build())
 }
 
