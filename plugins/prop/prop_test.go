@@ -43,12 +43,12 @@ func TestProp(t *testing.T) {
 	})
 	b := bottest.New(t, "[prop]\nurl = {{URL}}/solar\n[kp]\nurl = {{URL}}/kp", h)
 	for _, tc := range []struct{ q, want string }{
-		{"prop", "Prop 13:00Z SFI152 SN64 A4 K1 day/night: 80-40 F/G 30-20 G/G 17-15 G/F 12-10 F/P"},
+		{"prop", "Prop 13:00Z SFI152 SN64 A4 K1 | day/night: 80-40 F/G 30-20 G/G 17-15 G/F 12-10 F/P"},
 		{"prop 20", "Prop 20m 13:00Z: day Good night Good. SFI152 SN64 A4 K1"},
 		{"prop 160", "Prop 160m 13:00Z: day Fair night Good."},
-		{"prop vhf", "VHF 13:00Z aurora northern hemi: band closed, e-skip europe: band closed"},
+		{"prop vhf", "VHF 13:00Z: aurora northern hemi closed; Es europe closed"},
 		{"prop 2m", "No HF prediction for 2m"},
-		{"solar", "Solar 13:00Z: SFI152 SN64 A4 K1 Xray B5.2 wind 401.3km/s geomag quiet noise S0-S1"},
+		{"solar", "Solar 13:00Z: SFI152 SN64 A4 K1 Xray B5.2 wind 401.3km/s | geomag quiet noise S0-S1"},
 		{"kp", "Kp 5.7 G1 at "},
 		{"kp", "Max: "},
 	} {

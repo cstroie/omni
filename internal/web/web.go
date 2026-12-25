@@ -102,6 +102,15 @@ func (c *Client) fetch(ctx context.Context, url string) ([]byte, error) {
 	return c.fetchN(ctx, url, MaxBody)
 }
 
+// shortErr shows a short text but keeps the cause for errors.Is.
+type shortErr struct {
+	msg   string
+	cause error
+}
+
+func (e *shortErr) Error() string { return e.msg }
+func (e *shortErr) Unwrap() error { return e.cause }
+
 // HTTPError is a response other than 200 OK.
 type HTTPError struct{ Code int }
 
@@ -125,6 +134,10 @@ func (c *Client) fetchH(ctx context.Context, url string, max int64, hdr http.Hea
 		// Drop the URL from the error: query strings may carry credentials.
 		var ue *neturl.Error
 		if errors.As(err, &ue) {
+			if ue.Timeout() {
+				// Short: the reply goes over APRS.
+				return nil, &shortErr{host(url) + ": timeout", ue.Err}
+			}
 			return nil, fmt.Errorf("%s: %w", host(url), ue.Err)
 		}
 		return nil, err

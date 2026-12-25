@@ -113,8 +113,10 @@ func (dist) Run(c *bot.Ctx) ([]string, error) {
 	}
 	d := geo.Distance(a.Lat, a.Lon, b.Lat, b.Lon)
 	brg := geo.Bearing(a.Lat, a.Lon, b.Lat, b.Lon)
-	return []string{fmt.Sprintf("%s > %s: %s %.0fdeg %s, %.0fmi",
-		Label(a), Label(b), Km(d), brg, geo.Compass(brg), d/1.609344)}, nil
+	// The places, then the numbers: long names push the numbers whole to
+	// the next message.
+	return bot.Pack([]string{fmt.Sprintf("%s > %s:", Label(a), Label(b)),
+		fmt.Sprintf("%s %.0fdeg %s, %.0fmi", Km(d), brg, geo.Compass(brg), d/1.609344)}, " ", 67), nil
 }
 
 type grid struct{}
@@ -239,6 +241,8 @@ func (riseset) Run(c *bot.Ctx) ([]string, error) {
 		sun = "down all day"
 	}
 	mr, ms := geo.MoonRiseSet(now, p.Lat, p.Lon)
-	return []string{fmt.Sprintf("RiseSet %s %s UTC: sun %s moon rise %s set %s, %s %d%%", g, now.Format("Jan02"),
-		sun, hm(mr), hm(ms), geo.MoonPhaseName(now), int(math.Round(geo.MoonIllumination(now)*100)))}, nil
+	// Sun and moon each stay whole in one message.
+	return bot.Pack([]string{fmt.Sprintf("RiseSet %s %s UTC: sun %s", g, now.Format("Jan02"), sun),
+		fmt.Sprintf("moon rise %s set %s, %s %d%%", hm(mr), hm(ms), geo.MoonPhaseName(now),
+			int(math.Round(geo.MoonIllumination(now)*100)))}, " ", 67), nil
 }

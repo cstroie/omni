@@ -115,16 +115,20 @@ func now(c *bot.Ctx, loc string) ([]string, error) {
 		return nil, fmt.Errorf("weather: %w", err)
 	}
 	w := r.Current
-	s := fmt.Sprintf("%s: %s %d%s feels %d RH%d%% wind %s %d", p.Label(), Code(w.Code),
-		r0(w.Temp), u.t, r0(w.Feels), r0(w.RH), geo.Compass(w.WindDir), r0(w.Wind))
+	// Whole items, so a long place name moves wind or pressure to the
+	// next message instead of splitting a value.
+	wind := fmt.Sprintf("wind %s %d", geo.Compass(w.WindDir), r0(w.Wind))
 	if w.Gust > w.Wind+5 {
-		s += fmt.Sprintf("g%d", r0(w.Gust))
+		wind += fmt.Sprintf("g%d", r0(w.Gust))
 	}
-	s += fmt.Sprintf("%s %dhPa", u.w, r0(w.Pressure))
-	if w.Precip > 0 {
-		s += fmt.Sprintf(" pcp %.1f%s", w.Precip, u.p)
+	items := []string{
+		fmt.Sprintf("%s: %s %d%s feels %d", p.Label(), Code(w.Code), r0(w.Temp), u.t, r0(w.Feels)),
+		fmt.Sprintf("RH%d%%", r0(w.RH)), wind + u.w, fmt.Sprintf("%dhPa", r0(w.Pressure)),
 	}
-	return []string{s}, nil
+	if p := fmt.Sprintf("%.1f", w.Precip); w.Precip > 0 && p != "0.0" {
+		items = append(items, "pcp "+p+u.p)
+	}
+	return bot.Pack(items, " ", 67), nil
 }
 
 type forecast struct{}

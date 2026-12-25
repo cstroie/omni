@@ -70,7 +70,7 @@ func TestWx(t *testing.T) {
 	b := bottest.New(t, "[wx]\nurl = {{URL}}\n[geo]\nurl = {{URL}}/geo", handler(t))
 	bottest.Heard(t, b, "YO6XXX-9>APRS:=4539.12N/02535.65E-")
 	for _, tc := range []struct{ q, want string }{
-		{"wx", "YO6XXX-9 KN25tp: Overcast 3C feels -1 RH81% wind W 12g30km/h 1018hPa"},
+		{"wx", "YO6XXX-9 KN25tp: Overcast 3C feels -1 RH81% wind W 12g30km/h | 1018hPa"},
 		{"tomorrow", "YO6XXX-9: Sat Lt snow -5/1C pcp2.5mm 80% wind15"},
 		{"wx tomorrow", "YO6XXX-9: Sat Lt snow -5/1C"},
 		{"wx kn25 3d", "KN25: Mon Mostly clear -4/0C wind5"},

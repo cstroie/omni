@@ -28,16 +28,19 @@ type Entry struct {
 	Call, Name, QTH, Country, Grid, QSL, Class, DMR string
 }
 
-func (e Entry) String() string {
+func (e Entry) String() string { return strings.Join(e.Lines(), " ") }
+
+// Lines is the entry as messages: fields (name, place, grid, QSL, DMR)
+// are never split across two.
+func (e Entry) Lines() []string {
 	parts := []string{e.Call + ":"}
 	add := func(s string) {
 		if s = strings.TrimSpace(s); s != "" {
-			parts = append(parts, s)
+			parts = append(parts, aprs.ASCII(s))
 		}
 	}
 	add(e.Name)
-	loc := strings.Trim(strings.Join([]string{e.QTH, e.Country}, ", "), ", ")
-	add(loc)
+	add(strings.Trim(strings.Join([]string{e.QTH, e.Country}, ", "), ", "))
 	add(e.Grid)
 	if e.Class != "" {
 		add("class " + e.Class)
@@ -48,7 +51,11 @@ func (e Entry) String() string {
 	if e.DMR != "" {
 		add("DMR " + e.DMR)
 	}
-	return aprs.ASCII(strings.Join(parts, " "))
+	if len(parts) == 1 {
+		return parts
+	}
+	parts[1] = parts[0] + " " + parts[1]
+	return bot.Pack(parts[1:], " ", 67)
 }
 
 func (w *whois) Run(c *bot.Ctx) ([]string, error) {
@@ -90,7 +97,7 @@ func (w *whois) Run(c *bot.Ctx) ([]string, error) {
 		}
 		return []string{"No callbook data for " + base}, nil
 	}
-	return []string{e.String()}, nil
+	return e.Lines(), nil
 }
 
 var errNotFound = errors.New("not found")

@@ -108,12 +108,16 @@ func (prop) Run(c *bot.Ctx) ([]string, error) {
 		for _, p := range s.Data.VHFPhen {
 			name := strings.ReplaceAll(strings.ToLower(p.Name), "vhf-", "")
 			loc := strings.ReplaceAll(strings.ToLower(p.Location), "_", " ")
-			items = append(items, fmt.Sprintf("%s %s: %s", name, loc, strings.ToLower(tr(p.Value))))
+			name = strings.ReplaceAll(name, "e-skip", "Es")
+			val := strings.TrimPrefix(strings.ToLower(tr(p.Value)), "band ")
+			items = append(items, fmt.Sprintf("%s %s %s", name, loc, val))
 		}
 		if len(items) == 0 {
 			return []string{"No VHF data"}, nil
 		}
-		return []string{"VHF " + when + " " + strings.Join(items, ", ")}, nil
+		// One phenomenon per item, never split across messages.
+		items[0] = "VHF " + when + ": " + items[0]
+		return bot.Pack(items, "; ", 67), nil
 	}
 	day, night := map[string]string{}, map[string]string{}
 	for _, b := range s.Data.HFBands {
@@ -147,7 +151,9 @@ func (prop) Run(c *bot.Ctx) ([]string, error) {
 	for _, g := range names {
 		out = append(out, fmt.Sprintf("%s %s/%s", strings.ReplaceAll(g, "m", ""), day[g], night[g]))
 	}
-	return []string{fmt.Sprintf("Prop %s %s day/night: %s", when, indices(s), strings.Join(out, " "))}, nil
+	// Indices, then the band table: each stays whole in one message.
+	return bot.Pack([]string{"Prop " + when + " " + indices(s),
+		"day/night: " + strings.Join(out, " ")}, " ", 67), nil
 }
 
 func bandOrder(g string) int {
@@ -177,12 +183,12 @@ func (solar) Run(c *bot.Ctx) ([]string, error) {
 		return nil, err
 	}
 	d := s.Data
-	out := fmt.Sprintf("Solar %s: %s Xray %s wind %skm/s geomag %s noise %s",
-		updated(d.Updated), indices(s), tr(d.Xray), tr(d.Wind), strings.ToLower(tr(d.Geomag)), tr(d.Noise))
+	items := []string{"Solar " + updated(d.Updated) + ": " + indices(s), "Xray " + tr(d.Xray),
+		"wind " + tr(d.Wind) + "km/s", "geomag " + strings.ToLower(tr(d.Geomag)), "noise " + tr(d.Noise)}
 	if m := tr(d.Muf); m != "" && m != "NoRpt" {
-		out += " MUF " + m
+		items = append(items, "MUF "+m)
 	}
-	return []string{out}, nil
+	return bot.Pack(items, " ", 67), nil
 }
 
 type kp struct{}

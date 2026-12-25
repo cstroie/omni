@@ -89,7 +89,7 @@ func (m cmd) Run(c *bot.Ctx) ([]string, error) {
 				out = append(out, "No "+strings.ToUpper(k)+" for "+strings.ToUpper(rest[0]))
 				continue
 			}
-			out = append(out, r)
+			out = append(out, lines(r)...)
 		}
 		return out, nil
 	}
@@ -107,15 +107,43 @@ func (m cmd) Run(c *bot.Ctx) ([]string, error) {
 	var out []string
 	for _, r := range near {
 		brg := geo.Compass(geo.Bearing(p.Lat, p.Lon, r.Lat, r.Lon))
-		out = append(out, fmt.Sprintf("%.0fkm %s: %s", geo.Distance(p.Lat, p.Lon, r.Lat, r.Lon), brg, clean(r.text())))
+		out = append(out, lines(fmt.Sprintf("%.0fkm %s: %s", geo.Distance(p.Lat, p.Lon, r.Lat, r.Lon), brg, clean(r.text())))...)
 		if full {
 			if t, err := byID(c, "taf", r.ICAO); err == nil && t != "" {
-				out = append(out, t)
+				out = append(out, lines(t)...)
 			}
 		}
 	}
 	return out, nil
 }
+
+// changeRe starts a TAF change group or a METAR trend/remarks section.
+var changeRe = regexp.MustCompile(`^(TEMPO|BECMG|NOSIG|RMK|PROB\d\d|FM\d{6})$`)
+
+// lines splits a report into messages before its change groups, so a
+// group (TEMPO 2512/2514 5000 -RA BR) is never cut across two messages.
+func lines(report string) []string {
+	var groups []string
+	cur := ""
+	for _, w := range strings.Fields(report) {
+		// PROB30 TEMPO is one group: only split before the first.
+		if changeRe.MatchString(w) && cur != "" && !strings.HasPrefix(lastWord(cur), "PROB") {
+			groups = append(groups, cur)
+			cur = w
+			continue
+		}
+		if cur != "" {
+			cur += " "
+		}
+		cur += w
+	}
+	if cur != "" {
+		groups = append(groups, cur)
+	}
+	return bot.Pack(groups, " ", 67)
+}
+
+func lastWord(s string) string { return s[strings.LastIndexByte(s, ' ')+1:] }
 
 func base(c *bot.Ctx, kind string) string {
 	return c.Bot.Conf.String("metar.url", defaultURL) + "/" + kind

@@ -50,7 +50,7 @@ api_url = {{URL}}/v2
 key = hqk_test
 `, h)
 	for _, tc := range []struct{ q, want string }{
-		{"whois w1aw", "W1AW: Arrl Hq Operators Club Newington CT, USA FN31pr class club DMR 3109478"},
+		{"whois w1aw", "W1AW: Arrl Hq Operators Club Newington CT, USA FN31pr class club | DMR 3109478"},
 		{"call YO6XXX-9", "YO6XXX: Costin Brasov, Romania KN25TP QSL LoTW"},
 		{"whois YO6ZZZ", "YO6ZZZ: Ion Sibiu, Romania DMR 2260999"},
 		{"whois YO6NONE", "No callbook data for YO6NONE"},
