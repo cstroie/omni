@@ -33,6 +33,10 @@ type Service interface {
 	Start(ctx context.Context, b *Bot) error
 }
 
+// Offline is implemented by services that are safe in console mode: they
+// only download or tidy local data, never send or consume anything.
+type Offline interface{ Offline() }
+
 // RawArgs is implemented by commands whose arguments may end in
 // "imperial" or "metric" as data, not as a units suffix.
 type RawArgs interface{ RawArgs() }

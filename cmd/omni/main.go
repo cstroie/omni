@@ -138,6 +138,21 @@ func runConsole(conf *config.Config, log *slog.Logger, as string) int {
 	}
 	out := consoleOut{maxParts: conf.Int("bot.max_parts", 3)}
 	b := bot.New(conf, st, log, out, version)
+
+	// Start only the services that download data (repeaters, satellites):
+	// gateways and pollers would send or consume real traffic.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	for _, s := range b.Services() {
+		if _, ok := s.(bot.Offline); !ok {
+			continue
+		}
+		go func(s bot.Service) {
+			if err := s.Start(ctx, b); err != nil && ctx.Err() == nil {
+				log.Error("service stopped", "service", s.Name(), "err", err)
+			}
+		}(s)
+	}
 	fmt.Printf("%s %s console, sending as %s. Ctrl-D to quit.\n", b.Name, version, as)
 	sc := bufio.NewScanner(os.Stdin)
 	for {

@@ -115,3 +115,19 @@ func TestASCII(t *testing.T) {
 		t.Error(s)
 	}
 }
+
+func TestLabel(t *testing.T) {
+	for _, tc := range []struct {
+		p    Pos
+		want string
+	}{
+		{Pos{Name: "KN34bk", Lat: 44.4375, Lon: 26.125, Source: "grid"}, "KN34bk"},
+		{Pos{Name: "KN34", Lat: 44.5, Lon: 27, Source: "grid"}, "KN34"},
+		{Pos{Name: "KN34BK", Lat: 44.4375, Lon: 26.125, Source: "home"}, "KN34BK"},
+		{Pos{Name: "Bucharest", Lat: 44.4375, Lon: 26.125, Source: "geo"}, "Bucharest KN34bk"},
+	} {
+		if got := tc.p.Label(); got != tc.want {
+			t.Errorf("Label(%+v) = %q, want %q", tc.p, got, tc.want)
+		}
+	}
+}

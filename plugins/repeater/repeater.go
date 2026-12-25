@@ -256,6 +256,7 @@ func tone(s string) string {
 type svc struct{}
 
 func (svc) Name() string { return "repeater" }
+func (svc) Offline()     {}
 func (svc) Start(ctx context.Context, b *bot.Bot) error {
 	t := time.NewTicker(6 * time.Hour)
 	defer t.Stop()

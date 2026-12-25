@@ -77,7 +77,7 @@ func TestWx(t *testing.T) {
 		{"wxf", "YO6XXX-9: Fri Overcast -3/4C wind20; Sat Lt snow -5/1C pcp2.5mm 80% wind15; Sun Clear"},
 		{"wx tonight", "YO6XXX-9 tonight: Lt snow -6..0C pcp1.2mm 20% wind10km/h"},
 		// Fallbacks: bare location and/or date.
-		{"KN25", "KN25 KN25mm: Overcast"},
+		{"KN25", "KN25: Overcast"},
 		{"paris fr", "Paris FR JN18eu: Overcast"},
 		{"Paris, FR tomorrow", "Paris FR: Sat Lt snow"},
 		{"tomorrow imp", "YO6XXX-9: Sat"},

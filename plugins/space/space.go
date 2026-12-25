@@ -199,6 +199,7 @@ func tleURLs(b *bot.Bot) []string {
 type refresher struct{}
 
 func (refresher) Name() string { return "satellites" }
+func (refresher) Offline()     {}
 func (refresher) Start(ctx context.Context, b *bot.Bot) error {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()

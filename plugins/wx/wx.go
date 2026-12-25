@@ -115,7 +115,7 @@ func now(c *bot.Ctx, loc string) ([]string, error) {
 		return nil, fmt.Errorf("weather: %w", err)
 	}
 	w := r.Current
-	s := fmt.Sprintf("%s %s: %s %d%s feels %d RH%d%% wind %s %d", p.Name, p.Grid(), Code(w.Code),
+	s := fmt.Sprintf("%s: %s %d%s feels %d RH%d%% wind %s %d", p.Label(), Code(w.Code),
 		r0(w.Temp), u.t, r0(w.Feels), r0(w.RH), geo.Compass(w.WindDir), r0(w.Wind))
 	if w.Gust > w.Wind+5 {
 		s += fmt.Sprintf("g%d", r0(w.Gust))

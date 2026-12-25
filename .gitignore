@@ -2,3 +2,6 @@
 /dist/
 *.tmp
 keys.conf
+
+# Local instance (operator machine): config, keys, state.
+/local/

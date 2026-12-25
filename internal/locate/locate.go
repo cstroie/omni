@@ -38,6 +38,16 @@ type Pos struct {
 // Grid returns the 6-char locator.
 func (p Pos) Grid() string { return geo.ToGrid(p.Lat, p.Lon, 6) }
 
+// Label is the name followed by the grid, or just the grid when the
+// position was given as one (its name is the grid already).
+func (p Pos) Label() string {
+	g := p.Grid()
+	if p.Source == "grid" || strings.EqualFold(p.Name, g) {
+		return p.Name
+	}
+	return p.Name + " " + g
+}
+
 // ErrUnknown means no position could be found.
 var ErrUnknown = errors.New("position unknown")
 
