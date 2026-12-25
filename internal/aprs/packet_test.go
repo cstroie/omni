@@ -121,3 +121,53 @@ func TestSanitize(t *testing.T) {
 		t.Error(s)
 	}
 }
+
+func near(a, b float64) bool { return math.Abs(a-b) < 1e-3 }
+
+func TestParseCompressed(t *testing.T) {
+	// APRS 1.01 spec example.
+	p, _ := Parse("X>APRS:!/5L!!<*e7>7P[")
+	if p.Kind != KindPosition || !near(p.Lat, 49.5) || !near(p.Lon, -72.75) {
+		t.Fatalf("%+v", p)
+	}
+	if p.Course != 88 || math.Abs(p.Speed-36.2) > 0.1 || p.SymCode != '>' {
+		t.Errorf("cs %d %.1f", p.Course, p.Speed)
+	}
+}
+
+func TestParseMicE(t *testing.T) {
+	p, _ := Parse("YO6XXX-9>453Y12,WIDE1-1,qAR,YO6IGT:`5?]\x1e\x1eO>/Hello")
+	if p.Kind != KindPosition {
+		t.Fatalf("%+v", p)
+	}
+	if !near(p.Lat, 45+39.12/60) || !near(p.Lon, 25+35.65/60) {
+		t.Errorf("pos %v %v", p.Lat, p.Lon)
+	}
+	if p.Speed != 20 || p.Course != 251 || p.SymTable != '/' || p.SymCode != '>' || p.Comment != "Hello" {
+		t.Errorf("%+v", p)
+	}
+	// West, south, +100 offset: 33°25.64'S 112°07.74'W.
+	// dest: 3 3 2 5(south '5') 6->'V'(offset) 4->'T'(west)
+	p, _ = Parse("X>3325VT:`" + string(rune(12+28)) + string(rune(7+28)) + string(rune(74+28)) + "\x1c\x1c\x1c>/")
+	if p.Kind != KindPosition || !near(p.Lat, -(33+25.64/60)) || !near(p.Lon, -(112+7.74/60)) {
+		t.Errorf("%v %v", p.Lat, p.Lon)
+	}
+	if _, err := Parse("X>BADDST:`5?]\x1c\x1c\x1c>/"); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestParseObjectItem(t *testing.T) {
+	p, _ := Parse("X>APRS:;LEADER   *092345z4903.50N/07201.75W>088/036")
+	if p.Kind != KindObject || p.ObjName != "LEADER" || !p.Alive || !near(p.Lat, 49.0583) {
+		t.Errorf("%+v", p)
+	}
+	p, _ = Parse("X>APRS:)AID #2!4903.50N/07201.75WA")
+	if p.Kind != KindObject || p.ObjName != "AID #2" || !p.Alive {
+		t.Errorf("%+v", p)
+	}
+	p, _ = Parse("X>APRS:;LEADER   _092345z4903.50N/07201.75W>")
+	if p.Alive {
+		t.Error("killed")
+	}
+}

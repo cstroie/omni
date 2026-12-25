@@ -23,8 +23,13 @@ import (
 // until a tocall is registered).
 const ToCall = "APZOMN"
 
-func split(text string, maxParts int) []string {
-	return msg.Split(aprs.Sanitize(text), msg.MaxText, maxParts)
+// split converts reply lines to APRS-safe message parts, at most maxParts.
+func split(lines []string, maxParts int) []string {
+	clean := make([]string, len(lines))
+	for i, l := range lines {
+		clean[i] = aprs.ASCII(aprs.Sanitize(l))
+	}
+	return msg.SplitLines(clean, msg.MaxText, maxParts)
 }
 
 // daemon wires the APRS-IS client, message engine and bot together.
@@ -37,6 +42,7 @@ type daemon struct {
 	name     string
 	maxParts int
 	tx       chan string
+	track    *tracker
 	wg       sync.WaitGroup
 }
 
@@ -71,6 +77,10 @@ func runDaemon(ctx context.Context, conf *config.Config, log *slog.Logger, confP
 			Software: "OMNI", Version: version, Log: log},
 	}
 	d.bot = bot.New(conf, st, log, d, version)
+	if d.track, err = newTracker(conf, st, filter, d.is.SetFilter); err != nil {
+		return err
+	}
+	d.is.Filter = d.track.Filter()
 
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
@@ -128,8 +138,10 @@ func (d *daemon) queue(payload string) {
 }
 
 // SendMessage implements bot.Sender: segment, assign ids, track for retry.
-func (d *daemon) SendMessage(to, text string) {
-	for _, part := range split(text, d.maxParts) {
+func (d *daemon) SendMessage(to, text string) { d.reply(to, []string{text}) }
+
+func (d *daemon) reply(to string, lines []string) {
+	for _, part := range split(lines, d.maxParts) {
 		id := d.eng.NextID()
 		d.eng.Track(to, part, id)
 		d.queue(aprs.MessagePayload(to, part, id))
@@ -193,6 +205,10 @@ func (d *daemon) receive(line string) {
 	if err != nil {
 		return
 	}
+	if p.Kind == aprs.KindPosition || p.Kind == aprs.KindObject {
+		d.bot.Loc.Heard(p, time.Now())
+		return
+	}
 	if p.Addressee != d.name && p.Addressee != d.is.Call {
 		return
 	}
@@ -215,10 +231,9 @@ func (d *daemon) receive(line string) {
 		if strings.EqualFold(p.Src, d.name) || strings.EqualFold(p.Src, d.is.Call) {
 			return // never talk to ourselves
 		}
+		d.track.Touch(p.Src)
 		go func(from, text string) {
-			for _, r := range d.bot.Handle(context.Background(), from, text) {
-				d.SendMessage(from, r)
-			}
+			d.reply(from, d.bot.Handle(context.Background(), from, text))
 		}(p.Src, p.Text)
 	}
 }

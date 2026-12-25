@@ -95,3 +95,13 @@ func TestAck(t *testing.T) {
 		t.Error("ids")
 	}
 }
+
+func TestSplitLines(t *testing.T) {
+	p := SplitLines([]string{"a", "b", "c", "d"}, 67, 3)
+	if len(p) != 3 || p[2] != "c.." {
+		t.Errorf("%q", p)
+	}
+	if p := SplitLines([]string{"a", "b"}, 67, 3); len(p) != 2 {
+		t.Errorf("%q", p)
+	}
+}

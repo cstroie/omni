@@ -1,0 +1,50 @@
+// Package bottest builds a Bot for plugin tests with HTTP endpoints
+// pointed at a local test server.
+package bottest
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/cstroie/aprs/internal/aprs"
+	"github.com/cstroie/aprs/internal/bot"
+	"github.com/cstroie/aprs/internal/config"
+	"github.com/cstroie/aprs/internal/store"
+)
+
+// New returns a bot whose config is conf with "{{URL}}" replaced by the
+// URL of a test server running h.
+func New(t *testing.T, conf string, h http.Handler) *bot.Bot {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	c := config.New()
+	if err := c.Parse(strings.NewReader(strings.ReplaceAll(conf, "{{URL}}", srv.URL))); err != nil {
+		t.Fatal(err)
+	}
+	if !c.Has("bot.rate_burst") {
+		c.Set("bot.rate_burst", "1000")
+	}
+	st, _ := store.Open("")
+	return bot.New(c, st, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, "test")
+}
+
+// Heard feeds a TNC2 packet to the bot's position cache.
+func Heard(t *testing.T, b *bot.Bot, line string) {
+	t.Helper()
+	p, err := aprs.Parse(line)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Loc.Heard(p, timeNow())
+}
+
+// Ask runs one command and returns the joined reply.
+func Ask(b *bot.Bot, from, text string) string {
+	return strings.Join(b.Handle(context.Background(), from, text), " | ")
+}

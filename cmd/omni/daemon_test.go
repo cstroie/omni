@@ -57,12 +57,17 @@ dir = ` + t.TempDir() + `
 	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	var acks, replies int
 	var replyID string
-	for acks < 2 || replies < 1 {
+	var filter bool
+	for acks < 2 || replies < 1 || !filter {
 		l, err := r.ReadString('\n')
 		if err != nil {
 			t.Fatalf("read: %v (acks=%d replies=%d)", err, acks, replies)
 		}
 		l = strings.TrimSpace(l)
+		if l == "#filter g/OMNI b/YO6XXX-9" {
+			filter = true
+			continue
+		}
 		if !strings.HasPrefix(l, "OMNI>APZOMN,TCPIP*::YO6XXX-9 :") {
 			continue
 		}
@@ -82,6 +87,20 @@ dir = ` + t.TempDir() + `
 	conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
 	if l, err := r.ReadString('\n'); err == nil && strings.Contains(l, "pong") {
 		t.Errorf("duplicate reply %q", l)
+	}
+
+	// A heard Mic-E position is used by location commands.
+	io.WriteString(conn, "YO6XXX-9>453Y12,WIDE1-1,qAR,YO6IGT:`5?]\x1c\x1c\x1c>/\r\n")
+	io.WriteString(conn, "YO6XXX-9>APDR16,TCPIP*,qAC,TEST::OMNI     :grid{8\r\n")
+	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	for {
+		l, err := r.ReadString('\n')
+		if err != nil {
+			t.Fatalf("grid reply: %v", err)
+		}
+		if strings.Contains(l, ":YO6XXX-9 :YO6XXX-9: KN25tp") {
+			break
+		}
 	}
 	cancel()
 	<-done

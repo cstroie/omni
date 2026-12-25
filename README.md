@@ -14,10 +14,28 @@ WXBOT, EMAIL-2, WHO-IS, ANSRVR on APRS.
 
 ## Status
 
-Phase 1 (core) done: APRS-IS client with reconnect, packet codec,
-ack/retry/dedupe, reply segmentation, rate limiting, dispatcher,
-persistent store, console mode, beacon. Commands: `?`/`help`, `ping`,
-`ver`, `utc`.
+Phases 1-2 done.
+
+- Core: APRS-IS client with reconnect, packet codec (messages, acks,
+  reply-acks, third-party; positions uncompressed, compressed, Mic-E;
+  objects, items), ack/retry/dedupe, reply segmentation, rate limiting,
+  dispatcher, persistent store, console mode, beacon.
+- Positions: every station that uses the bot joins a `b/` filter, so its
+  later positions are heard and cached; aprs.fi API as fallback.
+
+| Command | Purpose | Source |
+|---|---|---|
+| `?`, `help [cmd]` | command list / help | |
+| `ping`, `ver`, `utc` | liveness, version, time | |
+| `where [call]` | last position, distance from you | heard / aprs.fi |
+| `dist <loc> [from <loc>]` | distance and bearing | |
+| `grid [loc]` | Maidenhead locator | |
+| `sun [loc]`, `moon` | sunrise/set, moon phase | computed |
+| `wx [loc]`, `wxf [loc]` | weather now, 3-day forecast | Open-Meteo |
+| `metar [ICAO\|loc]`, `taf ...` | airport weather, nearest airport | aviationweather.gov |
+
+`loc` is a callsign, grid (`KN25tp`), `lat,lon`, or place name with
+optional country code (`paris fr`). Empty means your own position.
 
 ## Build
 
@@ -98,8 +116,7 @@ init/              systemd unit, OpenRC script + conf.d
 ## Roadmap
 
 1. ~~Core~~
-2. Positions: compressed + Mic-E decoding, `b/` filter for users,
-   aprs.fi fallback; `where`, `dist`, `grid`, `sun`, `moon`, `wx`, `metar`.
+2. ~~Positions and location commands~~
 3. Radio info: `whois`, `solar`/`bands`/`kp`, `pota`/`sota`, `dx`, `quake`.
 4. Community: `seen`, store-and-forward `msg`, groups `cq`/`join`, bulletins.
 5. Email gateway: SMTP out, Maildir / `omni mail-in` inbound, registration.

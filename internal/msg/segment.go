@@ -52,3 +52,21 @@ func Split(text string, width, max int) []string {
 	}
 	return parts
 }
+
+// SplitLines splits each line like Split and caps the total number of
+// parts at max (max <= 0: no cap), marking truncation with "..".
+func SplitLines(lines []string, width, max int) []string {
+	var all []string
+	for _, l := range lines {
+		all = append(all, Split(l, width, 0)...)
+	}
+	if max > 0 && len(all) > max {
+		all = all[:max]
+		last := []rune(all[max-1])
+		if len(last) > width-2 {
+			last = last[:width-2]
+		}
+		all[max-1] = strings.TrimRight(string(last), " ") + ".."
+	}
+	return all
+}

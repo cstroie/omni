@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/cstroie/aprs/internal/config"
+	"github.com/cstroie/aprs/internal/locate"
 	"github.com/cstroie/aprs/internal/store"
+	"github.com/cstroie/aprs/internal/web"
 )
 
 // Command is one bot command. Run returns reply lines; each line is
@@ -74,6 +76,8 @@ type Bot struct {
 	Log     *slog.Logger
 	Out     Sender
 	Timeout time.Duration
+	Web     *web.Client
+	Loc     *locate.Resolver
 
 	cmds    map[string]Command
 	order   []string
@@ -95,6 +99,21 @@ func New(conf *config.Config, st *store.Store, log *slog.Logger, out Sender, ver
 		Timeout: conf.Duration("bot.timeout", 20*time.Second),
 		cmds:    map[string]Command{},
 		limiter: newLimiter(conf.Int("bot.rate_burst", 5), conf.Duration("bot.rate_every", 12*time.Second)),
+	}
+	b.Web = web.New(fmt.Sprintf("OMNI-APRS-bot/%s (+https://github.com/cstroie/aprs)", version))
+	var pos *store.Bucket
+	if st != nil {
+		var err error
+		if pos, err = st.Bucket("pos"); err != nil {
+			log.Warn("position store", "err", err)
+		}
+	}
+	b.Loc = locate.NewResolver(b.Web, pos, conf.String("aprsfi.key", ""))
+	if u := conf.String("aprsfi.url", ""); u != "" {
+		b.Loc.APRSfiURL = u
+	}
+	if conf.Has("geo.url") {
+		b.Loc.GeoURL = conf.String("geo.url", "")
 	}
 	disabled := map[string]bool{}
 	for _, d := range conf.List("bot.disable") {

@@ -26,6 +26,19 @@ servers = rotate.aprs2.net:14580, euro.aprs2.net:14580
 # Server-side filter (defaults to g/<name>).
 #filter = g/OMNI
 tx_gap = 1500ms
+# Stations that use the bot are added to a b/ budlist filter so their
+# positions are heard: max stations, and how long they stay.
+track_max = 100
+track_keep = 336h
+
+[aprsfi]
+# Optional aprs.fi API key (https://aprs.fi/account/), used when a
+# station's position was not heard recently. Better in keys.conf.
+#key = 12345.abcdefgh
+
+[wx]
+# metric or imperial
+units = metric
 
 [beacon]
 interval = 30m

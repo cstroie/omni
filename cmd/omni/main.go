@@ -108,8 +108,10 @@ func newLogger(conf *config.Config) *slog.Logger {
 // consoleOut prints what would be sent over APRS.
 type consoleOut struct{ maxParts int }
 
-func (o consoleOut) SendMessage(to, text string) {
-	for _, p := range split(text, o.maxParts) {
+func (o consoleOut) SendMessage(to, text string) { o.reply(to, []string{text}) }
+
+func (o consoleOut) reply(to string, lines []string) {
+	for _, p := range split(lines, o.maxParts) {
 		fmt.Printf("  -> %s: %s\n", to, p)
 	}
 }
@@ -135,8 +137,6 @@ func runConsole(conf *config.Config, log *slog.Logger, as string) int {
 			return 0
 		}
 		text := aprs.Sanitize(sc.Text())
-		for _, line := range b.Handle(context.Background(), as, text) {
-			out.SendMessage(as, line)
-		}
+		out.reply(as, b.Handle(context.Background(), as, text))
 	}
 }

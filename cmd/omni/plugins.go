@@ -4,4 +4,7 @@ package main
 // to drop it from the binary; disable at runtime with bot.disable.
 import (
 	_ "github.com/cstroie/aprs/plugins/core"
+	_ "github.com/cstroie/aprs/plugins/metar"
+	_ "github.com/cstroie/aprs/plugins/where"
+	_ "github.com/cstroie/aprs/plugins/wx"
 )

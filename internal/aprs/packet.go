@@ -19,6 +19,7 @@ const (
 	KindRej
 	KindPosition
 	KindStatus
+	KindObject // objects and items: Lat/Lon set, ObjName names it
 )
 
 // Packet is a decoded TNC2-format APRS packet.
@@ -43,6 +44,10 @@ type Packet struct {
 	SymCode   byte
 	Comment   string
 	Messaging bool
+	Speed     float64 // knots, Mic-E and compressed only; -1 if unknown
+	Course    int     // degrees, 0 if unknown
+	ObjName   string  // object/item name
+	Alive     bool    // object/item is live (not killed)
 
 	// Status.
 	Status string
@@ -65,7 +70,7 @@ func Parse(line string) (*Packet, error) {
 		return nil, ErrFormat
 	}
 	parts := strings.Split(rest, ",")
-	p := &Packet{Raw: line, Src: strings.ToUpper(src), Dst: parts[0], Path: parts[1:], Payload: payload}
+	p := &Packet{Raw: line, Src: strings.ToUpper(src), Dst: parts[0], Path: parts[1:], Payload: payload, Speed: -1}
 	if strings.HasPrefix(payload, "}") {
 		inner, err := Parse(payload[1:])
 		if err != nil {
@@ -92,6 +97,12 @@ func Parse(line string) (*Packet, error) {
 		if len(payload) > 8 {
 			p.parsePosition(payload[8:])
 		}
+	case '`', '\'', 0x1c, 0x1d:
+		p.parseMicE()
+	case ';':
+		p.parseObject()
+	case ')':
+		p.parseItem()
 	}
 	return p, nil
 }
@@ -135,21 +146,167 @@ func (p *Packet) parseMessage() {
 	p.Text = strings.TrimRight(text, " ")
 }
 
-// parsePosition decodes an uncompressed position "DDMM.mmN/DDDMM.mmE$comment".
-// Compressed and Mic-E formats are handled elsewhere.
-func (p *Packet) parsePosition(s string) {
+// parsePosition decodes an uncompressed "DDMM.mmN/DDDMM.mmE$comment" or
+// compressed "/YYYYXXXX$csT" position.
+func (p *Packet) parsePosition(s string) bool {
+	if s == "" {
+		return false
+	}
+	if c := s[0]; c != ' ' && (c < '0' || c > '9') {
+		return p.parseCompressed(s)
+	}
 	if len(s) < 19 {
-		return
+		return false
 	}
 	lat, err1 := parseLat(s[0:8])
 	lon, err2 := parseLon(s[9:18])
 	if err1 != nil || err2 != nil {
-		return
+		return false
 	}
 	p.Kind = KindPosition
 	p.Lat, p.Lon = lat, lon
 	p.SymTable, p.SymCode = s[8], s[18]
 	p.Comment = s[19:]
+	return true
+}
+
+func base91(s string) (int, bool) {
+	n := 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < 33 || c > 124 {
+			return 0, false
+		}
+		n = n*91 + int(c-33)
+	}
+	return n, true
+}
+
+func validTable(c byte) bool {
+	return c == '/' || c == '\\' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'j')
+}
+
+func (p *Packet) parseCompressed(s string) bool {
+	if len(s) < 13 || !validTable(s[0]) {
+		return false
+	}
+	y, ok1 := base91(s[1:5])
+	x, ok2 := base91(s[5:9])
+	if !ok1 || !ok2 {
+		return false
+	}
+	p.Kind = KindPosition
+	p.Lat = 90 - float64(y)/380926
+	p.Lon = -180 + float64(x)/190463
+	p.SymTable, p.SymCode = s[0], s[9]
+	if t := s[12] - 33; s[10] != ' ' && (t>>3)&3 != 2 && s[10] >= '!' && s[10] <= 'z' {
+		c, sp := int(s[10]-33), int(s[11]-33)
+		if c <= 89 {
+			p.Course = c * 4
+			p.Speed = math.Pow(1.08, float64(sp)) - 1
+		}
+	}
+	p.Comment = s[13:]
+	return true
+}
+
+// parseMicE decodes a Mic-E position; latitude is in the destination.
+func (p *Packet) parseMicE() {
+	dst, _, _ := strings.Cut(p.Dst, "-")
+	info := p.Payload
+	if len(dst) != 6 || len(info) < 9 {
+		return
+	}
+	var dig [6]int
+	var north, west, lon100 bool
+	for i := 0; i < 6; i++ {
+		c := dst[i]
+		switch {
+		case c >= '0' && c <= '9':
+			dig[i] = int(c - '0')
+		case c >= 'A' && c <= 'J':
+			dig[i] = int(c - 'A')
+		case c >= 'P' && c <= 'Y':
+			dig[i] = int(c - 'P')
+		case c == 'K' || c == 'L' || c == 'Z':
+			dig[i] = 0 // ambiguity
+		default:
+			return
+		}
+		hi := (c >= 'P' && c <= 'Z')
+		switch i {
+		case 3:
+			north = hi
+		case 4:
+			lon100 = hi
+		case 5:
+			west = hi
+		}
+	}
+	lat := float64(dig[0]*10+dig[1]) + (float64(dig[2]*10+dig[3])+float64(dig[4]*10+dig[5])/100)/60
+	if !north {
+		lat = -lat
+	}
+	d := int(info[1]) - 28
+	if lon100 {
+		d += 100
+	}
+	if d >= 180 && d <= 189 {
+		d -= 80
+	} else if d >= 190 && d <= 199 {
+		d -= 190
+	}
+	m := int(info[2]) - 28
+	if m >= 60 {
+		m -= 60
+	}
+	h := int(info[3]) - 28
+	lon := float64(d) + (float64(m)+float64(h)/100)/60
+	if west {
+		lon = -lon
+	}
+	if lat > 90 || lat < -90 || lon > 180 || lon < -180 || d < 0 || m < 0 || h < 0 {
+		return
+	}
+	sp, dc, se := int(info[4])-28, int(info[5])-28, int(info[6])-28
+	speed := sp*10 + dc/10
+	course := (dc%10)*100 + se
+	if speed >= 800 {
+		speed -= 800
+	}
+	if course >= 400 {
+		course -= 400
+	}
+	p.Kind = KindPosition
+	p.Lat, p.Lon = lat, lon
+	p.Speed, p.Course = float64(speed), course
+	p.SymCode, p.SymTable = info[7], info[8]
+	p.Comment = info[9:]
+	p.Messaging = true
+}
+
+// parseObject decodes ";NAME_____*DDHHMMzPOSITION".
+func (p *Packet) parseObject() {
+	s := p.Payload
+	if len(s) < 18 || (s[10] != '*' && s[10] != '_') {
+		return
+	}
+	name, alive := strings.TrimRight(s[1:10], " "), s[10] == '*'
+	if p.parsePosition(s[18:]) {
+		p.Kind, p.ObjName, p.Alive = KindObject, name, alive
+	}
+}
+
+// parseItem decodes ")NAME!POSITION" (name 3-9 chars, '!' live, '_' killed).
+func (p *Packet) parseItem() {
+	s := p.Payload[1:]
+	i := strings.IndexAny(s, "!_")
+	if i < 3 || i > 9 {
+		return
+	}
+	if p.parsePosition(s[i+1:]) {
+		p.Kind, p.ObjName, p.Alive = KindObject, s[:i], s[i] == '!'
+	}
 }
 
 // ambiguous digits are given as spaces; treat as zero.
@@ -316,4 +473,32 @@ func Passcode(call string) int {
 		}
 	}
 	return h & 0x7fff
+}
+
+var fold = map[rune]string{
+	'ă': "a", 'â': "a", 'î': "i", 'ș': "s", 'ş': "s", 'ț': "t", 'ţ': "t",
+	'Ă': "A", 'Â': "A", 'Î': "I", 'Ș': "S", 'Ş': "S", 'Ț': "T", 'Ţ': "T",
+	'á': "a", 'à': "a", 'ä': "a", 'å': "a", 'ã': "a", 'ą': "a", 'æ': "ae",
+	'é': "e", 'è': "e", 'ê': "e", 'ë': "e", 'ę': "e", 'ě': "e",
+	'í': "i", 'ì': "i", 'ï': "i", 'ó': "o", 'ò': "o", 'ô': "o", 'ö': "o", 'õ': "o", 'ø': "o", 'ő': "o",
+	'ú': "u", 'ù': "u", 'û': "u", 'ü': "u", 'ű': "u", 'ů': "u",
+	'ç': "c", 'č': "c", 'ć': "c", 'ñ': "n", 'ń': "n", 'ň': "n", 'ł': "l", 'ř': "r",
+	'š': "s", 'ś': "s", 'ž': "z", 'ź': "z", 'ż': "z", 'ý': "y", 'ß': "ss", 'đ': "d", 'ğ': "g", 'ı': "i",
+	'Á': "A", 'É': "E", 'Í': "I", 'Ó': "O", 'Ö': "O", 'Ú': "U", 'Ü': "U", 'Č': "C", 'Š': "S", 'Ž': "Z", 'Ł': "L",
+	'°': "deg", '–': "-", '—': "-", '’': "'", '‘': "'", '“': "\"", '”': "\"", '…': "...",
+}
+
+// ASCII folds common accented letters to ASCII and drops other non-ASCII
+// runes; many APRS radios display only ASCII.
+func ASCII(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r < 0x80:
+			b.WriteRune(r)
+		case fold[r] != "":
+			b.WriteString(fold[r])
+		}
+	}
+	return b.String()
 }
