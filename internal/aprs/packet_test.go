@@ -171,3 +171,21 @@ func TestParseObjectItem(t *testing.T) {
 		t.Error("killed")
 	}
 }
+
+func TestAltitude(t *testing.T) {
+	p, _ := Parse("X>APRS:=4539.12N/02535.65E-/A=001000 hello")
+	if !p.HasAlt || math.Abs(p.Alt-304.8) > 0.1 || p.Comment != "hello" {
+		t.Errorf("%+v", p)
+	}
+	// Mic-E altitude 10000+600 m = base91 "\"4." ... computed below.
+	v := 10600
+	enc := string([]byte{byte(v/8281 + 33), byte(v/91%91 + 33), byte(v%91 + 33)})
+	p, _ = Parse("X>453Y12:`5?]\x1c\x1c\x1c>/" + enc + "}rest")
+	if !p.HasAlt || p.Alt != 600 || p.Comment != "rest" {
+		t.Errorf("mic-e alt %+v", p)
+	}
+	p, _ = Parse("X>APRS:=4539.12N/02535.65E-plain")
+	if p.HasAlt {
+		t.Error("no alt")
+	}
+}

@@ -43,6 +43,10 @@ type Ctx struct {
 	Cmd  string   // command word as typed, lower case
 	Args []string // remaining words
 	Text string   // full text after the command word
+
+	// Imperial is true if the user asked for imperial units (trailing
+	// "imperial"/"imp") or it is the configured default ("metric" overrides).
+	Imperial bool
 }
 
 var (
@@ -82,6 +86,7 @@ type Bot struct {
 	cmds    map[string]Command
 	order   []string
 	limiter *limiter
+	unknown *limiter // suppresses stations sending repeated bad commands
 }
 
 // New builds a bot from registered commands, minus those listed in
@@ -99,6 +104,7 @@ func New(conf *config.Config, st *store.Store, log *slog.Logger, out Sender, ver
 		Timeout: conf.Duration("bot.timeout", 20*time.Second),
 		cmds:    map[string]Command{},
 		limiter: newLimiter(conf.Int("bot.rate_burst", 5), conf.Duration("bot.rate_every", 12*time.Second)),
+		unknown: newLimiter(3, 200*time.Second), // 3 per 10 minutes
 	}
 	b.Web = web.New(fmt.Sprintf("OMNI-APRS-bot/%s (+https://github.com/cstroie/aprs)", version))
 	var pos *store.Bucket
@@ -183,11 +189,26 @@ func (b *Bot) Handle(ctx context.Context, from, text string) []string {
 	}
 	cmd, ok := b.cmds[word]
 	if !ok {
+		if b.unknown.allow(from, time.Now()) != limitOK {
+			return nil
+		}
 		return []string{fmt.Sprintf("Unknown command %q. Send ? for list.", word)}
+	}
+	imperial := strings.EqualFold(b.Conf.String("bot.units", "metric"), "imperial")
+	args := strings.Fields(rest)
+	if n := len(args); n > 0 {
+		switch strings.ToLower(args[n-1]) {
+		case "imperial", "imp":
+			imperial, args = true, args[:n-1]
+			rest = strings.Join(args, " ")
+		case "metric":
+			imperial, args = false, args[:n-1]
+			rest = strings.Join(args, " ")
+		}
 	}
 	cctx, cancel := context.WithTimeout(ctx, b.Timeout)
 	defer cancel()
-	c := &Ctx{Context: cctx, Bot: b, From: from, Cmd: word, Args: strings.Fields(rest), Text: rest}
+	c := &Ctx{Context: cctx, Bot: b, From: from, Cmd: word, Args: args, Text: rest, Imperial: imperial}
 	lines, err := safeRun(cmd, c)
 	if err != nil {
 		b.Log.Warn("command failed", "cmd", word, "from", from, "err", err)

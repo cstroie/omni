@@ -18,6 +18,7 @@ func init() {
 	bot.Register(grid{})
 	bot.Register(sun{})
 	bot.Register(moon{})
+	bot.Register(track{})
 }
 
 // Ago formats an age: "45s", "12m", "3h", "5d".
@@ -66,7 +67,7 @@ func Label(p locate.Pos) string {
 
 type where struct{}
 
-func (where) Names() []string { return []string{"where", "pos", "wh"} }
+func (where) Names() []string { return []string{"where", "whereis", "whereami", "pos", "wh"} }
 func (where) Help() string    { return "where [call]: last position of a station (default you)" }
 func (where) Run(c *bot.Ctx) ([]string, error) {
 	call := c.From
@@ -93,7 +94,7 @@ func (where) Run(c *bot.Ctx) ([]string, error) {
 
 type dist struct{}
 
-func (dist) Names() []string { return []string{"dist", "distance", "qrb"} }
+func (dist) Names() []string { return []string{"dist", "distance", "bearing", "qrb"} }
 func (dist) Help() string    { return "dist <call|grid|place> [from <loc>]: distance+bearing" }
 func (dist) Run(c *bot.Ctx) ([]string, error) {
 	to, from, _ := strings.Cut(c.Text, " from ")
@@ -156,13 +157,48 @@ func (sun) Run(c *bot.Ctx) ([]string, error) {
 
 type moon struct{}
 
-func (moon) Names() []string { return []string{"moon"} }
+func (moon) Names() []string { return []string{"moon", "moonphase"} }
 func (moon) Help() string    { return "moon: phase, illumination, next full/new" }
 func (moon) Run(c *bot.Ctx) ([]string, error) {
 	now := time.Now().UTC()
 	full := geo.NextMoonPhase(now, 180)
 	nw := geo.NextMoonPhase(now, 0)
-	return []string{fmt.Sprintf("Moon: %s %d%% age %.1fd. Full ~%s New ~%s",
+	return []string{fmt.Sprintf("Moon: %s %d%% age %.1fd. Full %s New %s",
 		geo.MoonPhaseName(now), int(math.Round(geo.MoonIllumination(now)*100)), geo.MoonAge(now),
 		full.Format("Jan02"), nw.Format("Jan02"))}, nil
+}
+
+type track struct{}
+
+func (track) Names() []string { return []string{"track", "trk"} }
+func (track) Help() string    { return "track [call]: speed, course, altitude of a station" }
+func (track) Run(c *bot.Ctx) ([]string, error) {
+	call := c.From
+	if len(c.Args) > 0 {
+		call = strings.ToUpper(c.Args[0])
+	}
+	p, err := c.Bot.Loc.Station(c, call)
+	if err != nil {
+		if err == locate.ErrUnknown {
+			return []string{"No position for " + call}, nil
+		}
+		return nil, err
+	}
+	s := fmt.Sprintf("Track %s %s:", p.Name, p.Grid())
+	switch {
+	case p.Speed > 1 && c.Imperial:
+		s += fmt.Sprintf(" %.0fmph crs %d", p.Speed/1.609344, p.Course)
+	case p.Speed > 1:
+		s += fmt.Sprintf(" %.0fkm/h crs %d", p.Speed, p.Course)
+	default:
+		s += " stationary"
+	}
+	if p.HasAlt {
+		if c.Imperial {
+			s += fmt.Sprintf(" alt %.0fft", p.Alt/0.3048)
+		} else {
+			s += fmt.Sprintf(" alt %.0fm", p.Alt)
+		}
+	}
+	return []string{s + " " + Ago(time.Since(p.Time)) + " ago"}, nil
 }

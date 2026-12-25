@@ -30,6 +30,9 @@ func TestWx(t *testing.T) {
 	if got := bottest.Ask(b, "YO6XXX-9", "wx"); got != "YO6XXX-9 KN25tp: Overcast 3C feels -1 RH81% wind W 12g30km/h 1018hPa" {
 		t.Errorf("wx: %q", got)
 	}
+	if got := bottest.Ask(b, "YO6XXX-9", "tomorrow"); got != "YO6XXX-9: Sat Lt snow -5/1C pcp2.5mm 80% wind15" {
+		t.Errorf("tomorrow: %q", got)
+	}
 	got := bottest.Ask(b, "YO6XXX-9", "wxf")
 	if !strings.HasPrefix(got, "YO6XXX-9: Fri Overcast -3/4C wind20; Sat Lt snow -5/1C pcp2.5mm 80%") {
 		t.Errorf("wxf: %q", got)

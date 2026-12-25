@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"hash/crc32"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -225,7 +226,12 @@ func (d *daemon) receive(line string) {
 		if p.MsgID != "" {
 			d.queue(aprs.AckPayload(p.Src, p.MsgID))
 		}
-		if d.eng.Incoming(p.Src, p.MsgID) {
+		dupKey := p.MsgID
+		if dupKey == "" {
+			// No id: dedupe on content, as IGates may deliver copies.
+			dupKey = fmt.Sprintf("~%08x", crc32.ChecksumIEEE([]byte(strings.ToLower(p.Text))))
+		}
+		if d.eng.Incoming(p.Src, dupKey) {
 			return
 		}
 		if strings.EqualFold(p.Src, d.name) || strings.EqualFold(p.Src, d.is.Call) {

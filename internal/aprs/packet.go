@@ -46,8 +46,10 @@ type Packet struct {
 	Messaging bool
 	Speed     float64 // knots, Mic-E and compressed only; -1 if unknown
 	Course    int     // degrees, 0 if unknown
-	ObjName   string  // object/item name
-	Alive     bool    // object/item is live (not killed)
+	Alt       float64 // metres, valid if HasAlt
+	HasAlt    bool
+	ObjName   string // object/item name
+	Alive     bool   // object/item is live (not killed)
 
 	// Status.
 	Status string
@@ -103,6 +105,9 @@ func Parse(line string) (*Packet, error) {
 		p.parseObject()
 	case ')':
 		p.parseItem()
+	}
+	if p.Kind == KindPosition || p.Kind == KindObject {
+		p.parseAltitude(payload[0] == '`' || payload[0] == '\'')
 	}
 	return p, nil
 }
@@ -283,6 +288,34 @@ func (p *Packet) parseMicE() {
 	p.SymCode, p.SymTable = info[7], info[8]
 	p.Comment = info[9:]
 	p.Messaging = true
+}
+
+// parseAltitude extracts "/A=nnnnnn" (feet) or the Mic-E "xxx}" base-91
+// altitude (metres - 10000) from the comment and removes it.
+func (p *Packet) parseAltitude(mice bool) {
+	c := p.Comment
+	if mice {
+		if i := strings.IndexByte(c, '}'); i == 3 || i == 4 {
+			if v, ok := base91(c[i-3 : i]); ok {
+				p.Alt, p.HasAlt = float64(v-10000), true
+				p.Comment = c[:i-3] + c[i+1:]
+				if i == 4 {
+					p.Comment = c[i+1:] // drop leading type byte too
+				}
+				return
+			}
+		}
+	}
+	if i := strings.Index(c, "/A="); i >= 0 && len(c) >= i+9 {
+		ft := c[i+3 : i+9]
+		if v, err := strconv.Atoi(strings.TrimPrefix(ft, "-")); err == nil {
+			if ft[0] == '-' {
+				v = -v
+			}
+			p.Alt, p.HasAlt = float64(v)*0.3048, true
+			p.Comment = strings.TrimSpace(c[:i] + c[i+9:])
+		}
+	}
 }
 
 // parseObject decodes ";NAME_____*DDHHMMzPOSITION".

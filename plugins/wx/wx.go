@@ -15,6 +15,8 @@ import (
 func init() {
 	bot.Register(current{})
 	bot.Register(forecast{})
+	bot.Register(oneDay{0})
+	bot.Register(oneDay{1})
 }
 
 const defaultURL = "https://api.open-meteo.com/v1/forecast"
@@ -44,7 +46,7 @@ type units struct {
 }
 
 func getUnits(c *bot.Ctx) units {
-	if strings.EqualFold(c.Bot.Conf.String("wx.units", "metric"), "imperial") {
+	if c.Imperial {
 		return units{true, "F", "mph", "in"}
 	}
 	return units{false, "C", "km/h", "mm"}
@@ -116,9 +118,40 @@ type forecast struct{}
 func (forecast) Names() []string { return []string{"wxf", "forecast", "fc"} }
 func (forecast) Help() string    { return "wxf [call|grid|place]: 3-day forecast" }
 func (forecast) Run(c *bot.Ctx) ([]string, error) {
-	p, err := c.Bot.Loc.Resolve(c, c.From, c.Text)
+	name, days, err := daily(c)
 	if err != nil {
 		return nil, err
+	}
+	return []string{name + ": " + strings.Join(days, "; ")}, nil
+}
+
+type oneDay struct{ i int }
+
+func (d oneDay) Names() []string {
+	if d.i == 0 {
+		return []string{"today"}
+	}
+	return []string{"tomorrow", "tmrw"}
+}
+func (d oneDay) Help() string {
+	return d.Names()[0] + " [call|grid|place]: forecast for " + d.Names()[0]
+}
+func (d oneDay) Run(c *bot.Ctx) ([]string, error) {
+	name, days, err := daily(c)
+	if err != nil {
+		return nil, err
+	}
+	if d.i >= len(days) {
+		return nil, fmt.Errorf("forecast: no data")
+	}
+	return []string{name + ": " + days[d.i]}, nil
+}
+
+// daily fetches a 3-day forecast and formats one entry per day.
+func daily(c *bot.Ctx) (string, []string, error) {
+	p, err := c.Bot.Loc.Resolve(c, c.From, c.Text)
+	if err != nil {
+		return "", nil, err
 	}
 	u := getUnits(c)
 	var r struct {
@@ -138,12 +171,12 @@ func (forecast) Run(c *bot.Ctx) ([]string, error) {
 		"forecast_days": {"3"},
 	})
 	if err := c.Bot.Web.GetJSON(c, url, 30*time.Minute, &r); err != nil {
-		return nil, fmt.Errorf("forecast: %w", err)
+		return "", nil, fmt.Errorf("forecast: %w", err)
 	}
 	d := r.Daily
 	n := len(d.Time)
 	if n == 0 || len(d.Code) < n || len(d.Max) < n || len(d.Min) < n || len(d.Pcp) < n || len(d.Wind) < n {
-		return nil, fmt.Errorf("forecast: incomplete data")
+		return "", nil, fmt.Errorf("forecast: incomplete data")
 	}
 	var out []string
 	for i := 0; i < n; i++ {
@@ -161,6 +194,5 @@ func (forecast) Run(c *bot.Ctx) ([]string, error) {
 		s += fmt.Sprintf(" wind%d", r0(d.Wind[i]))
 		out = append(out, s)
 	}
-	out[0] = p.Name + ": " + out[0]
-	return []string{strings.Join(out, "; ")}, nil
+	return p.Name, out, nil
 }

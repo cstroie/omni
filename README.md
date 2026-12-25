@@ -32,7 +32,14 @@ Phases 1-2 done.
 | `grid [loc]` | Maidenhead locator | |
 | `sun [loc]`, `moon` | sunrise/set, moon phase | computed |
 | `wx [loc]`, `wxf [loc]` | weather now, 3-day forecast | Open-Meteo |
+| `today`, `tomorrow [loc]` | one-day forecast | Open-Meteo |
 | `metar [ICAO\|loc]`, `taf ...` | airport weather, nearest airport | aviationweather.gov |
+| `track [call]` | speed, course, altitude | heard / aprs.fi |
+
+Aliases: `whereis`, `whereami`, `bearing`, `moonphase`, `sunrise`, `sunset`.
+Append `imperial`/`imp` or `metric` to any command to choose units
+(default `bot.units`). After 3 unknown commands in 10 minutes a station
+is ignored for a while. Messages without an id are de-duplicated by text.
 
 `loc` is a callsign, grid (`KN25tp`), `lat,lon`, or place name with
 optional country code (`paris fr`). Empty means your own position.
@@ -115,13 +122,27 @@ init/              systemd unit, OpenRC script + conf.d
 
 ## Roadmap
 
+Ideas merged from qrmbot, MPAD (DF1JSL) and the 9M2PJU-4 bot.
+
 1. ~~Core~~
 2. ~~Positions and location commands~~
-3. Radio info: `whois`, `solar`/`bands`/`kp`, `pota`/`sota`, `dx`, `quake`.
-4. Community: `seen`, store-and-forward `msg`, groups `cq`/`join`, bulletins.
-5. Email gateway: SMTP out, Maildir / `omni mail-in` inbound, registration.
-6. Telegram, DAPNET, SMS gateways; `exec` adapter for external scripts.
-7. Satellite passes, repeaters, registered tocall.
+3. Radio info: `whois`/`call` (HamQTH, callook.info, RadioID), `prop [band]`,
+   `solar`, `kp` (hamqsl, NOAA SWPC), `pota`/`sota` spots and `alerts`,
+   `dx` spots, `quake`, `cwop [id|loc]` nearest weather station,
+   `riseset` with moonrise/moonset.
+4. Query language: bare location means `wx` (`paris fr`, `KN25`, `LRBV`),
+   date words (`mon`..`sun`, `tonight`, `1d`..`7d`), `topN` results,
+   `full` (METAR+TAF).
+5. Nearby: `repeater [2m|70cm] [fm|dmr|c4fm|dstar] [topN]` (HearHam,
+   repeatermap.de), OSM categories `fuel`, `hospital`, `police`, `atm`,
+   `pharmacy`... via Overpass API.
+6. Community: `seen`, store-and-forward `msg`, groups `cq`/`join`, bulletins.
+7. Gateways (registered users): email `mail` + replies (SMTP out, Maildir /
+   `omni mail-in` in), `posmsg <email>` position report, Telegram,
+   DAPNET `dapnet`/`dapnethp`, SMS; `exec` adapter for external scripts.
+8. Space: `satpass`/`vispass <sat> [topN]` (CelesTrak TLE, SGP4), `satfreq`
+   (JE9PEL list), `sonde <id>` landing prediction (aprs.fi + Tawhiri).
+9. Extras: `m8b`, localisation (`lang xx`), registered tocall, packaging.
 
 ## Notes
 

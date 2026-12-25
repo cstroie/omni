@@ -51,6 +51,14 @@ func TestDispatch(t *testing.T) {
 	if r := b.Handle(ctx, "A", "nope"); !strings.HasPrefix(r[0], "Unknown") {
 		t.Errorf("%q", r)
 	}
+	b.Handle(ctx, "A", "nope")
+	b.Handle(ctx, "A", "nope")
+	if r := b.Handle(ctx, "A", "nope"); r != nil {
+		t.Errorf("4th unknown should be silent: %q", r)
+	}
+	if r := b.Handle(ctx, "A", "e x imp"); r[0] != "A x" {
+		t.Errorf("units suffix not stripped: %q", r)
+	}
 	if r := b.Handle(ctx, "A", "echo fail"); !strings.Contains(r[0], "boom") {
 		t.Errorf("%q", r)
 	}

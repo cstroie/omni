@@ -30,6 +30,8 @@ type Pos struct {
 	Comment string    `json:"c,omitempty"`
 	Speed   float64   `json:"sp,omitempty"` // km/h
 	Course  int       `json:"co,omitempty"`
+	Alt     float64   `json:"a,omitempty"`
+	HasAlt  bool      `json:"ha,omitempty"`
 	Source  string    `json:"-"` // "heard", "aprs.fi", "grid", "coord", "geo"
 }
 
@@ -87,7 +89,8 @@ func (r *Resolver) Heard(p *aprs.Packet, now time.Time) {
 		name = strings.ToUpper(p.ObjName)
 	}
 	np := Pos{Name: name, Lat: p.Lat, Lon: p.Lon, Time: now,
-		Symbol: string([]byte{p.SymTable, p.SymCode}), Comment: strings.TrimSpace(p.Comment), Course: p.Course}
+		Symbol: string([]byte{p.SymTable, p.SymCode}), Comment: strings.TrimSpace(p.Comment), Course: p.Course,
+		Alt: p.Alt, HasAlt: p.HasAlt}
 	if p.Speed > 0 {
 		np.Speed = p.Speed * 1.852
 	}
@@ -155,6 +158,7 @@ func (r *Resolver) aprsfi(ctx context.Context, call string) (Pos, error) {
 			Comment  string `json:"comment"`
 			Speed    string `json:"speed"`
 			Course   string `json:"course"`
+			Altitude string `json:"altitude"`
 		} `json:"entries"`
 	}
 	if err := r.Web.GetJSON(ctx, u, 2*time.Minute, &resp); err != nil {
@@ -177,6 +181,9 @@ func (r *Resolver) aprsfi(ctx context.Context, call string) (Pos, error) {
 		Symbol: e.Symbol, Comment: e.Comment, Source: "aprs.fi"}
 	p.Speed, _ = strconv.ParseFloat(e.Speed, 64)
 	p.Course, _ = strconv.Atoi(e.Course)
+	if a, err := strconv.ParseFloat(e.Altitude, 64); err == nil {
+		p.Alt, p.HasAlt = a, true
+	}
 	return p, nil
 }
 

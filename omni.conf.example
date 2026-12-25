@@ -12,6 +12,8 @@ max_parts = 3
 # Per-station rate limit: burst messages, then one per rate_every.
 rate_burst = 5
 rate_every = 12s
+# Default units: metric or imperial (users can append "imp"/"metric").
+units = metric
 # Command timeout.
 timeout = 20s
 # Comma-separated commands/services to disable.
@@ -36,9 +38,6 @@ track_keep = 336h
 # station's position was not heard recently. Better in keys.conf.
 #key = 12345.abcdefgh
 
-[wx]
-# metric or imperial
-units = metric
 
 [beacon]
 interval = 30m
