@@ -61,6 +61,7 @@ func (mailCmd) Run(c *bot.Ctx) ([]string, error) {
 	mOut.With("mail").Inc()
 	return []string{"Email sent to " + c.Args[0]}, nil
 }
+func (mailCmd) RawArgs() {}
 
 type posmsg struct{}
 
@@ -68,6 +69,7 @@ func (posmsg) Names() []string { return []string{"posmsg", "posmail"} }
 func (posmsg) Help() string {
 	return "posmsg <alias/address> [text]: email your position with a map link"
 }
+func (posmsg) RawArgs() {}
 func (posmsg) Run(c *bot.Ctx) ([]string, error) {
 	if len(c.Args) < 1 {
 		return nil, fmt.Errorf("usage: posmsg <alias/address> [text]")

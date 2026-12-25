@@ -125,8 +125,37 @@ func TestHelpOverflow(t *testing.T) {
 	c.Set("bot.rate_burst", "100")
 	b := New(c, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, "t")
 	r := b.Handle(context.Background(), "A", "?")
-	if len(r) != 3 || !strings.HasSuffix(r[2], "All: https://omni.example/commands") {
+	if len(r) != 3 || !strings.HasSuffix(r[2], "More: ? 2") {
 		t.Errorf("%q", r)
+	}
+	// All pages together list every command exactly once.
+	seen := map[string]int{}
+	for p := 1; p < 10; p++ {
+		page := b.Handle(context.Background(), "A", fmt.Sprintf("? %d", p))
+		if strings.HasPrefix(page[0], "No help page") {
+			break
+		}
+		if len(page) > 3 {
+			t.Errorf("page %d has %d parts", p, len(page))
+		}
+		for _, l := range page {
+			for _, w := range strings.Fields(l) {
+				if strings.HasPrefix(w, "command") {
+					seen[w]++
+				}
+			}
+		}
+		if strings.HasSuffix(page[len(page)-1], "All: https://omni.example/commands") && len(seen) != 60 {
+			t.Errorf("last page %d, %d commands seen", p, len(seen))
+		}
+	}
+	for k, v := range seen {
+		if v != 1 {
+			t.Errorf("%s listed %d times", k, v)
+		}
+	}
+	if len(seen) != 60 {
+		t.Errorf("%d commands listed", len(seen))
 	}
 	for _, l := range r {
 		if len(l) > 67 {

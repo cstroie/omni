@@ -33,6 +33,10 @@ type Service interface {
 	Start(ctx context.Context, b *Bot) error
 }
 
+// RawArgs is implemented by commands whose arguments may end in
+// "imperial" or "metric" as data, not as a units suffix.
+type RawArgs interface{ RawArgs() }
+
 // Sender delivers a message to an APRS station.
 type Sender interface {
 	SendMessage(to, text string)
@@ -215,6 +219,7 @@ func New(conf *config.Config, st *store.Store, log *slog.Logger, out Sender, ver
 	if conf.Has("geo.url") {
 		b.Loc.GeoURL = conf.String("geo.url", "")
 	}
+	b.Loc.Home = func(call string) string { return b.GetPrefs(call).Home }
 	disabled := map[string]bool{}
 	for _, d := range conf.List("bot.disable") {
 		disabled[strings.ToLower(d)] = true
@@ -316,9 +321,11 @@ func (b *Bot) Handle(ctx context.Context, from, text string) []string {
 		b.record(from, word, rest, 0, fmt.Errorf("unknown command"))
 		return []string{fmt.Sprintf("Unknown command %q. Send ? for list.", word)}
 	}
-	imperial := strings.EqualFold(b.Conf.String("bot.units", "metric"), "imperial")
+	imperial := b.imperial(from)
 	args := strings.Fields(rest)
-	if n := len(args); n > 0 {
+	if _, raw := cmd.(RawArgs); raw {
+		// Command parses "imperial"/"metric" itself.
+	} else if n := len(args); n > 0 {
 		switch strings.ToLower(args[n-1]) {
 		case "imperial", "imp":
 			imperial, args = true, args[:n-1]
@@ -343,9 +350,51 @@ func (b *Bot) Handle(ctx context.Context, from, text string) []string {
 	return lines
 }
 
+// Prefs are a station's saved preferences (set command).
+type Prefs struct {
+	Units string `json:"u,omitempty"` // metric, imperial
+	Home  string `json:"h,omitempty"` // location used when no position is heard
+}
+
+func (b *Bot) prefsBucket() *store.Bucket {
+	if b.Store == nil {
+		return nil
+	}
+	bk, _ := b.Store.Bucket("prefs")
+	return bk
+}
+
+// GetPrefs returns call's preferences (by base callsign).
+func (b *Bot) GetPrefs(call string) Prefs {
+	var p Prefs
+	if bk := b.prefsBucket(); bk != nil {
+		bk.Get(aprs.BaseCall(call), &p)
+	}
+	return p
+}
+
+// SetPrefs saves call's preferences.
+func (b *Bot) SetPrefs(call string, p Prefs) error {
+	bk := b.prefsBucket()
+	if bk == nil {
+		return fmt.Errorf("storage is not configured")
+	}
+	if p == (Prefs{}) {
+		return bk.Delete(aprs.BaseCall(call))
+	}
+	return bk.Put(aprs.BaseCall(call), p)
+}
+
+func (b *Bot) imperial(from string) bool {
+	if u := b.GetPrefs(from).Units; u != "" {
+		return u == "imperial"
+	}
+	return strings.EqualFold(b.Conf.String("bot.units", "metric"), "imperial")
+}
+
 // fallback tries the registered fallbacks for non-command text.
 func (b *Bot) fallback(ctx context.Context, from, text string) ([]string, bool) {
-	imperial := strings.EqualFold(b.Conf.String("bot.units", "metric"), "imperial")
+	imperial := b.imperial(from)
 	args := strings.Fields(text)
 	if n := len(args); n > 1 {
 		switch strings.ToLower(args[n-1]) {
@@ -429,6 +478,9 @@ func safeRun(cmd Command, c *Ctx) (lines []string, err error) {
 }
 
 func (b *Bot) help(arg string) []string {
+	if n, err := strconv.Atoi(strings.TrimSpace(arg)); err == nil {
+		return b.helpPage(n)
+	}
 	if arg != "" {
 		c, ok := b.cmds[strings.ToLower(strings.Fields(arg)[0])]
 		if !ok {
@@ -440,26 +492,44 @@ func (b *Bot) help(arg string) []string {
 		}
 		return []string{h}
 	}
+	return b.helpPage(1)
+}
+
+// helpPage returns page n of the command list: each page fits in
+// bot.max_parts messages and ends with how to get the next one.
+func (b *Bot) helpPage(n int) []string {
 	max := b.Conf.Int("bot.max_parts", 3)
-	url := b.Conf.String("bot.help_url", "")
-	tail := "Send ? <cmd> for help."
-	if url != "" {
-		tail = "? <cmd> for help. All: " + url
+	final := "Send ? <cmd> for help."
+	if url := b.Conf.String("bot.help_url", ""); url != "" {
+		final = "? <cmd> for help. All: " + url
 	}
-	words := append([]string{"Cmds:"}, b.order...)
-	words = append(words, tail)
-	lines := Pack(words, " ", 67)
-	if len(lines) <= max {
-		return lines
+	pack := func(head string, names []string, tail string) []string {
+		w := append(append([]string{head}, names...), tail)
+		return Pack(w, " ", 67)
 	}
-	// Too long: keep what fits and end with the tail on the last part.
-	fit := Pack(words[:len(words)-1], " ", 67)
-	out := fit[:max-1]
-	last := Pack(append(strings.Fields(fit[max-1]), "..", tail), " ", 67)
-	if len(last) > 1 {
-		last = []string{tail}
+	names := b.order
+	for page, i := 1, 0; i < len(names) || page == 1; page++ {
+		head := "Cmds:"
+		if page > 1 {
+			head = fmt.Sprintf("Cmds %d:", page)
+		}
+		if l := pack(head, names[i:], final); len(l) <= max {
+			if page == n {
+				return l
+			}
+			break
+		}
+		more := fmt.Sprintf("More: ? %d", page+1)
+		j := i + 1
+		for j < len(names) && len(pack(head, names[i:j+1], more)) <= max {
+			j++
+		}
+		if page == n {
+			return pack(head, names[i:j], more)
+		}
+		i = j
 	}
-	return append(out, last[0])
+	return []string{fmt.Sprintf("No help page %d. Send ? for list.", n)}
 }
 
 // Pack joins items into lines of at most width runes separated by sep,

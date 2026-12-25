@@ -14,7 +14,7 @@ WXBOT, EMAIL-2, WHO-IS, ANSRVR on APRS.
 
 ## Status
 
-Phases 1-8 done.
+Phases 1-9 done.
 
 - Core: APRS-IS client with reconnect, packet codec (messages, acks,
   reply-acks, third-party; positions uncompressed, compressed, Mic-E;
@@ -58,6 +58,8 @@ Phases 1-8 done.
 | `tg <alias\|@user> <text>` | Telegram message; replies come back | Telegram Bot API |
 | `dapnet`/`dapnethp <call> <text>` | page a DAPNET pager (high priority) | hampager.de |
 | `sms <alias> <text>` | SMS through a configurable HTTP provider | any HTTP API |
+| `set [units ..] [home <loc>]` | your default units and fallback location | built in |
+| `m8b <question>` | magic 8-ball | built in |
 | `[exec.NAME]` in config | any external program as a command | local |
 | `satpass <sat> [topN] [loc]` | next passes over 10 deg: day, AOS, duration, max elevation, direction | CelesTrak TLE, SGP4 (built in) |
 | `vispass <sat> [topN] [loc]` | visible passes, 7 days (satellite sunlit, sky dark) | same |
@@ -204,7 +206,8 @@ Ideas merged from qrmbot, MPAD (DF1JSL) and the 9M2PJU-4 bot.
 6. ~~Community~~
 7. ~~Gateways~~ (inbound SMS needs provider webhooks: later)
 8. ~~Space~~ (SGP4 checked against python-sgp4, passes against PyEphem)
-9. Extras: `m8b`, localisation (`lang xx`), registered tocall, packaging.
+9. ~~Extras~~: `m8b`, `set` preferences, `make dist`, CI. Open: localisation,
+   registered tocall (PR to hessu/aprs-deviceid), inbound SMS webhooks.
 
 ## Notes
 

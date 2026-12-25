@@ -28,6 +28,7 @@ func (d dapnet) Names() []string {
 	}
 	return []string{"dapnet", "page"}
 }
+func (dapnet) RawArgs() {}
 func (d dapnet) Help() string {
 	if d.high {
 		return "dapnethp <call> <text>: DAPNET page with high priority"
@@ -90,6 +91,7 @@ func (sms) Names() []string { return []string{"sms"} }
 func (sms) Help() string {
 	return "sms <alias> <text>: send an SMS (160 chars) to an address book entry"
 }
+func (sms) RawArgs() {}
 func (sms) Run(c *bot.Ctx) ([]string, error) {
 	if len(c.Args) < 2 {
 		return nil, fmt.Errorf("usage: sms <alias> <text>")

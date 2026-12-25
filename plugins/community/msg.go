@@ -93,6 +93,7 @@ func (msgCmd) Names() []string { return []string{"msg", "tell", "saf"} }
 func (msgCmd) Help() string {
 	return "msg <call> <text>: deliver text when the station is next heard (7 days)"
 }
+func (msgCmd) RawArgs() {}
 func (msgCmd) Run(c *bot.Ctx) ([]string, error) {
 	if len(c.Args) < 2 || !locate.LooksLikeCall(c.Args[0]) {
 		return nil, fmt.Errorf("usage: msg <call> <text>")

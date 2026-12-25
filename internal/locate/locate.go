@@ -46,10 +46,11 @@ type Resolver struct {
 	Web       *web.Client
 	Bucket    *store.Bucket // persistent heard positions (may be nil)
 	APRSfiKey string
-	APRSfiURL string        // default https://api.aprs.fi/api/get
-	GeoURL    string        // default https://geocoding-api.open-meteo.com/v1/search
-	FreshAge  time.Duration // heard positions newer than this skip aprs.fi
-	MaxAge    time.Duration // positions older than this are ignored
+	APRSfiURL string                   // default https://api.aprs.fi/api/get
+	GeoURL    string                   // default https://geocoding-api.open-meteo.com/v1/search
+	FreshAge  time.Duration            // heard positions newer than this skip aprs.fi
+	MaxAge    time.Duration            // positions older than this are ignored
+	Home      func(call string) string // optional saved home location of a station
 
 	mu    sync.Mutex
 	heard map[string]Pos
@@ -213,7 +214,12 @@ func (r *Resolver) Resolve(ctx context.Context, sender, arg string) (Pos, error)
 	if arg == "" {
 		p, err := r.Station(ctx, sender)
 		if errors.Is(err, ErrUnknown) {
-			return p, fmt.Errorf("no position for %s; beacon or give a place/grid", sender)
+			if r.Home != nil {
+				if h := r.Home(sender); h != "" {
+					return r.Resolve(ctx, "", h)
+				}
+			}
+			return p, fmt.Errorf("no position for %s; beacon, give a place/grid or: set home <loc>", sender)
 		}
 		return p, err
 	}

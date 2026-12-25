@@ -120,3 +120,13 @@ func TestGroupsAndBulletins(t *testing.T) {
 		t.Errorf("repeats %d, want 2", len(raw))
 	}
 }
+
+func TestTextKeepsUnitsWord(t *testing.T) {
+	b := bottest.New(t, "", http.NotFoundHandler())
+	out := bottest.Capture(b)
+	bottest.Ask(b, "YO6AAA", "msg YO6BBB we use metric")
+	bottest.Heard(t, b, "YO6BBB"+pos)
+	if m := out.Wait(1); len(m) == 0 || !strings.HasSuffix(m[0], "we use metric") {
+		t.Errorf("%q", m)
+	}
+}

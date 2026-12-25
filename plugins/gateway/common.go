@@ -157,6 +157,7 @@ func (alias) Names() []string { return []string{"alias", "book"} }
 func (alias) Help() string {
 	return "alias [name [addr/tg:@user/sms:+num/dapnet:call/del]]: your address book"
 }
+func (alias) RawArgs() {}
 func (alias) Run(c *bot.Ctx) ([]string, error) {
 	if !allowed(c.Bot, c.From) {
 		return nil, fmt.Errorf("gateways are for registered stations, ask %s", c.Bot.Owner)

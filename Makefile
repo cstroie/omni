@@ -6,7 +6,7 @@ PREFIX   ?= /usr/local
 DESTDIR  ?=
 export CGO_ENABLED := 0
 
-.PHONY: all build test vet cross install install-systemd install-openrc clean
+.PHONY: all build test vet cross dist install install-systemd install-openrc clean
 
 all: vet test build
 
@@ -25,6 +25,16 @@ cross:
 	GOOS=linux GOARCH=arm GOARM=6  go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o dist/$(BIN)-linux-armv6 ./cmd/omni
 	GOOS=linux GOARCH=arm GOARM=7  go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o dist/$(BIN)-linux-armv7 ./cmd/omni
 	GOOS=linux GOARCH=mipsle GOMIPS=softfloat go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o dist/$(BIN)-linux-mipsle ./cmd/omni
+
+# Release tarballs (GNU tar): binary, init files, example config, README.
+dist: cross
+	@for b in dist/$(BIN)-linux-amd64 dist/$(BIN)-linux-arm64 dist/$(BIN)-linux-armv6 \
+		dist/$(BIN)-linux-armv7 dist/$(BIN)-linux-mipsle; do \
+		p=$$(basename $$b)-$(VERSION); \
+		tar -czf dist/$$p.tar.gz --transform "s,^dist/$(BIN)-linux-[a-z0-9]*$$,$(BIN),;s,^,$$p/," \
+			$$b init omni.conf.example README.md || exit 1; \
+	done
+	cd dist && sha256sum *.tar.gz > SHA256SUMS
 
 # Binary + config. Then run install-systemd or install-openrc.
 install: build

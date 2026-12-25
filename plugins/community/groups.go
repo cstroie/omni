@@ -199,6 +199,7 @@ func (cq) Run(c *bot.Ctx) ([]string, error) {
 	}
 	return []string{fmt.Sprintf("Sent to %d member(s) of %s", n, g)}, nil
 }
+func (cq) RawArgs() {}
 
 // ---- bulletins (owner/admins) ----
 
@@ -217,6 +218,7 @@ func (bln) Names() []string { return []string{"bln", "bulletin"} }
 func (bln) Help() string {
 	return "bln [0-9] <text>: send an APRS bulletin, repeated 3 times (admins); bln [0-9] off"
 }
+func (bln) RawArgs() {}
 func (bln) Run(c *bot.Ctx) ([]string, error) {
 	if !c.Bot.IsAdmin(c.From) {
 		return nil, fmt.Errorf("admins only")

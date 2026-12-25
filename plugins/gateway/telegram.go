@@ -65,6 +65,7 @@ func (tgCmd) Names() []string { return []string{"tg", "telegram"} }
 func (tgCmd) Help() string {
 	return "tg <alias/@user> <text>: Telegram message (user must /start the bot); replies come back"
 }
+func (tgCmd) RawArgs() {}
 func (tgCmd) Run(c *bot.Ctx) ([]string, error) {
 	if len(c.Args) < 2 {
 		return nil, fmt.Errorf("usage: tg <alias/@user> <text>")
