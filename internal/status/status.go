@@ -39,20 +39,21 @@ type Info struct {
 
 // Snapshot is everything shown on the status page.
 type Snapshot struct {
-	Name       string           `json:"name"`
-	Owner      string           `json:"owner"`
-	Version    string           `json:"version"`
-	GoVersion  string           `json:"go_version"`
-	Started    time.Time        `json:"started"`
-	Now        time.Time        `json:"now"`
-	MemBytes   uint64           `json:"mem_bytes"`
-	Goroutines int              `json:"goroutines"`
-	StoreBytes int64            `json:"store_bytes"`
-	Info       Info             `json:"info"`
-	Counters   []stats.Sample   `json:"counters"`
-	Commands   []stats.TimerRow `json:"commands"`
-	Upstreams  []Upstream       `json:"upstreams"`
-	Recent     []stats.Event    `json:"recent"`
+	Name       string              `json:"name"`
+	Owner      string              `json:"owner"`
+	Version    string              `json:"version"`
+	GoVersion  string              `json:"go_version"`
+	Started    time.Time           `json:"started"`
+	Now        time.Time           `json:"now"`
+	MemBytes   uint64              `json:"mem_bytes"`
+	Goroutines int                 `json:"goroutines"`
+	StoreBytes int64               `json:"store_bytes"`
+	Info       Info                `json:"info"`
+	Counters   []stats.Sample      `json:"counters"`
+	Commands   []stats.TimerRow    `json:"commands"`
+	Upstreams  []Upstream          `json:"upstreams"`
+	Recent     []stats.Event       `json:"recent"`
+	Sections   []bot.StatusSection `json:"sections"`
 }
 
 // Upstream is one external HTTP service.
@@ -148,6 +149,7 @@ func (s *Server) Snapshot() Snapshot {
 		MemBytes: ms.Sys, Goroutines: runtime.NumGoroutine(),
 		Counters: stats.Default.Scalars(),
 		Recent:   stats.Recent.List(),
+		Sections: s.Bot.StatusSections(),
 	}
 	if s.Info != nil {
 		snap.Info = s.Info()

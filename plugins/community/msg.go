@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +25,35 @@ func init() {
 	bot.Register(inbox{})
 	bot.RegisterHeard(deliver)
 	bot.RegisterService(expirer{})
+	bot.RegisterStatus(safStatus)
+}
+
+// safStatus lists the messages waiting for delivery, without their text.
+func safStatus(b *bot.Bot) bot.StatusSection {
+	sec := bot.StatusSection{Title: "Store and forward", Columns: []string{"To", "From", "Waiting", "Length"},
+		Empty: "No messages waiting."}
+	bk := bucket(b)
+	if bk == nil {
+		return sec
+	}
+	now := time.Now()
+	for _, to := range bk.Keys() {
+		for _, n := range pending(bk, to) {
+			sec.Rows = append(sec.Rows, []string{to, n.From, age(now.Sub(n.Time)), strconv.Itoa(len(n.Text))})
+		}
+	}
+	return sec
+}
+
+// age is a short duration: 45m, 3h, 2d.
+func age(d time.Duration) string {
+	switch {
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	}
+	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
 
 var (

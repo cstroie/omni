@@ -77,10 +77,14 @@ func TestPublic(t *testing.T) {
 }
 
 func TestPrivate(t *testing.T) {
+	bot.RegisterStatus(func(*bot.Bot) bot.StatusSection {
+		return bot.StatusSection{Title: "Test section", Columns: []string{"Col"}, Rows: [][]string{{"cell<1>"}}}
+	})
 	h := newServer(t, false).Private()
 	code, body := fetch(t, h, "/")
 	for _, want := range []string{"verified", "t2test:14580", "g/OMNI b/YO6XXX-9", "<code>hello</code>",
-		"api.example", "HTTP 500", "YO6XXX-9", "omni_rate_limited_total"} {
+		"api.example", "HTTP 500", "YO6XXX-9", "omni_rate_limited_total",
+		"<h2>Test section</h2>", "<td>cell&lt;1&gt;</td>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("status page missing %q", want)
 		}

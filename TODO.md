@@ -106,7 +106,9 @@ upstream table shows failures.
       listener).
 - [ ] `cwop` without findu.com: a nearest-station source that is reliable.
 - [ ] Deep-space orbits (SDP4) for high satellites; `satpass` now declines them.
-- [ ] Status page: pending store-and-forward messages, groups, gateway quotas.
+- [x] Status page: pending store-and-forward messages (no text), groups
+      and members, gateway use today; plugins add sections with
+      `bot.RegisterStatus`.
 
 ## Known limitations
 

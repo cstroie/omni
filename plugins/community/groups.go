@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +21,21 @@ func init() {
 	bot.Register(cq{})
 	bot.Register(bln{})
 	bot.RegisterService(blnRepeater{})
+	bot.RegisterStatus(groupStatus)
+}
+
+// groupStatus lists the groups and their members.
+func groupStatus(b *bot.Bot) bot.StatusSection {
+	sec := bot.StatusSection{Title: "Groups", Columns: []string{"Group", "Members", "Calls"}, Empty: "No groups."}
+	bk := gbucket(b)
+	if bk == nil {
+		return sec
+	}
+	for _, g := range bk.Keys() {
+		m := members(bk, g)
+		sec.Rows = append(sec.Rows, []string{g, strconv.Itoa(len(m)), strings.Join(m, " ")})
+	}
+	return sec
 }
 
 var groupRe = regexp.MustCompile(`^[A-Z0-9]{2,9}$`)

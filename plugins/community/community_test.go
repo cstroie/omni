@@ -130,3 +130,24 @@ func TestTextKeepsUnitsWord(t *testing.T) {
 		t.Errorf("%q", m)
 	}
 }
+
+func TestStatusSections(t *testing.T) {
+	b := bottest.New(t, "[bot]\nowner = YO6OWN\n", http.NotFoundHandler())
+	bottest.Ask(b, "YO6AAA", "join NETRO")
+	bottest.Ask(b, "YO6BBB-9", "join NETRO")
+	bottest.Ask(b, "YO6AAA", "msg YO6CCC-7 private words")
+	secs := map[string]string{}
+	for _, s := range b.StatusSections() {
+		var rows []string
+		for _, r := range s.Rows {
+			rows = append(rows, strings.Join(r, ","))
+		}
+		secs[s.Title] = strings.Join(rows, ";")
+	}
+	if g := secs["Groups"]; !strings.HasPrefix(g, "NETRO,2,") {
+		t.Errorf("groups %q", g)
+	}
+	if m := secs["Store and forward"]; !strings.HasPrefix(m, "YO6CCC-7,YO6AAA,0m,") || strings.Contains(m, "private") {
+		t.Errorf("saf %q", m)
+	}
+}

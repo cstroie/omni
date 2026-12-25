@@ -42,6 +42,11 @@
 <td>{{ago .LastErr}}{{if .ErrText}}<div class="err">{{.ErrText}}</div>{{end}}</td></tr>
 {{end}}</table>{{else}}<p class="muted">No upstream requests yet.</p>{{end}}
 
+{{range .Sections}}<h2>{{.Title}}</h2>
+{{if .Rows}}<table><tr>{{range .Columns}}<th>{{.}}</th>{{end}}</tr>
+{{range .Rows}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>
+{{end}}</table>{{else}}<p class="muted">{{if .Empty}}{{.Empty}}{{else}}None.{{end}}</p>{{end}}
+{{end}}
 <h2>Recent requests</h2>
 {{if .Recent}}<table><tr><th>Time</th><th>From</th><th>Command</th><th class="n">Took</th><th>Result</th></tr>
 {{range .Recent}}<tr><td>{{hms .Time}}</td><td>{{.From}}</td><td><code>{{.Cmd}}</code>{{if .Args}} {{.Args}}{{end}}</td><td class="n">{{ms .Dur}}</td>

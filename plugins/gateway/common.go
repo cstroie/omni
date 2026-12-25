@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -25,7 +26,31 @@ import (
 	"github.com/cstroie/omni/internal/store"
 )
 
-func init() { bot.Register(alias{}) }
+func init() {
+	bot.Register(alias{})
+	bot.RegisterStatus(quotaStatus)
+}
+
+// quotaStatus lists today's gateway use per station.
+func quotaStatus(b *bot.Bot) bot.StatusSection {
+	sec := bot.StatusSection{Title: "Gateway use today (UTC)", Columns: []string{"Station", "Sent", "Daily limit"},
+		Empty: "No gateway messages today."}
+	max := strconv.Itoa(b.Conf.Int("gateway.daily", 20))
+	quotaMu.Lock()
+	defer quotaMu.Unlock()
+	if quotaDay != time.Now().UTC().Format("2006-01-02") {
+		return sec
+	}
+	calls := make([]string, 0, len(quota))
+	for c := range quota {
+		calls = append(calls, c)
+	}
+	sort.Strings(calls)
+	for _, c := range calls {
+		sec.Rows = append(sec.Rows, []string{c, strconv.Itoa(quota[c]), max})
+	}
+	return sec
+}
 
 var (
 	mOut = stats.NewCounterVec("omni_gateway_out_total", "Messages sent out by gateway", "gw")

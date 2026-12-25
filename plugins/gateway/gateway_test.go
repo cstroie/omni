@@ -275,6 +275,11 @@ header2 = Accept: application/json, text/plain
 	if got := bottest.Ask(b, "YO6AAA", "mail xyl x"); !strings.Contains(got, "not configured") {
 		t.Error(got)
 	}
+	for _, sec := range b.StatusSections() {
+		if sec.Title == "Gateway use today (UTC)" && (len(sec.Rows) != 1 || sec.Rows[0][0] != "YO6AAA" || sec.Rows[0][2] != "20") {
+			t.Errorf("quota section %q", sec.Rows)
+		}
+	}
 	if got := bottest.Ask(b, "YO6AAA", "tg xyl x"); !strings.Contains(got, "alias xyl is sms, not tg") {
 		t.Error(got)
 	}

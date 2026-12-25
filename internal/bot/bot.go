@@ -93,6 +93,35 @@ func (b *Bot) Heard(call string) {
 	}
 }
 
+// StatusSection is a table a plugin adds to the private status page.
+type StatusSection struct {
+	Title   string     `json:"title"`
+	Columns []string   `json:"columns"`
+	Rows    [][]string `json:"rows"`
+	Empty   string     `json:"-"` // shown when there are no rows
+}
+
+var statusFuncs []func(b *Bot) StatusSection
+
+// RegisterStatus adds a status page section; plugins call it from init().
+func RegisterStatus(f func(b *Bot) StatusSection) {
+	regMu.Lock()
+	statusFuncs = append(statusFuncs, f)
+	regMu.Unlock()
+}
+
+// StatusSections returns the plugin sections of the status page.
+func (b *Bot) StatusSections() []StatusSection {
+	regMu.Lock()
+	fs := append([]func(*Bot) StatusSection(nil), statusFuncs...)
+	regMu.Unlock()
+	out := make([]StatusSection, 0, len(fs))
+	for _, f := range fs {
+		out = append(out, f(b))
+	}
+	return out
+}
+
 // Watch asks the APRS-IS link to receive packets from call (it adds the
 // station to the server-side filter). No-op without a link.
 func (b *Bot) Watch(call string) {
