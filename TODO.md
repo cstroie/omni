@@ -1,5 +1,46 @@
 # TODO
 
+## Local instance (next session, on the operator's machine)
+
+The cloud session that built OMNI could not reach APRS-IS or any of the
+upstream APIs. These steps need a real network and the operator's machine.
+
+1. Repository housekeeping
+   - [ ] Delete the leftover remote branch: `git push origin --delete claude/magical-wright-oyvxz3`
+   - [ ] Point the clone at the new name: `git remote set-url origin https://github.com/cstroie/omni.git`
+2. Build and offline check
+   - [ ] `make` (vet, test, build), then `./omni -console -as YO3JAZ-9`
+   - [ ] Run every command in the console; `set home <grid>` first, since the
+         console hears no positions
+3. Install as a service
+   - [ ] Create the user: `useradd -r -s /sbin/nologin omni` (Alpine: `adduser -S -D -H omni`)
+   - [ ] `sudo make install`, then `install-systemd` or `install-openrc`
+   - [ ] Edit `/etc/omni/omni.conf`: `[aprsis] call` (default OMNI, the bot
+         name), `[http] listen = 127.0.0.1:8073`, optional `public_listen`
+   - [ ] Create `/etc/omni/keys.conf` (mode 0600, owner omni): `[aprsis] passcode`
+         (`omni passcode OMNI`, or of the call set above), `[aprsfi] key`,
+         `[hamqth] user`/`password`
+   - [ ] Start and check logs (`journalctl -u omni -f` or `/var/log/omni/omni.log`),
+         SIGHUP reload, clean stop
+4. Live APRS-IS test (from APRSdroid or aprs.fi, sending to OMNI)
+   - [ ] Login is `verified`; `#filter` shows `g/OMNI b/...`
+   - [ ] `ping`, `?`, `? 2`: ack received, reply arrives, retries stop on ack
+   - [ ] Reply-ack (`{MM}AA`) and plain `ackMM` both handled by the client
+   - [ ] Long reply is segmented in at most 3 parts; duplicate is not answered twice
+   - [ ] Beacon/status appears on aprs.fi under the bot's login call
+5. Upstream APIs: run each command once against the real service and fix
+   any field names (list below). The private status page (`/`) shows
+   errors per upstream host; `-console` with `log.level = debug` helps.
+6. Gateways (only if wanted)
+   - [ ] `gateway.allow`; SMTP settings and password; `mail` to yourself
+   - [ ] Reply path: `smtp.reply = omni+{call}@domain` delivered to the
+         Maildir (fetchmail, or MTA pipe to `omni mail-in`); reply arrives on APRS
+   - [ ] Telegram bot via @BotFather, token in keys.conf; `/start`, `tg`, reply
+   - [ ] DAPNET credentials; `dapnet` to your own pager call
+7. Data downloads: after start, check `store.dir` holds `repeaters.json`,
+   `tle.txt`, `satnogs.json`; then `rpt`, `satpass iss`, `satfreq iss`
+8. Commit fixes to `main`, update this file.
+
 ## Before going on air
 
 - [ ] Live test on real APRS-IS (`rotate.aprs2.net:14580`) from APRSdroid or
