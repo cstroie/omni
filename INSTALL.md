@@ -88,10 +88,10 @@ passcode = 12345
 [aprsfi]
 key = 12345.abcdefgh
 
-# Optional, for worldwide whois.
+# Optional, for worldwide whois: a HamQTH API key (HamQTH settings,
+# Account & privacy, Apps and API keys).
 [hamqth]
-user = YO3JAZ
-password = secret
+key = hqk_0123...
 ```
 
 Comments go on their own line (`#` or `;`); text after a value is part of

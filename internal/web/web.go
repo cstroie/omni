@@ -102,10 +102,22 @@ func (c *Client) fetch(ctx context.Context, url string) ([]byte, error) {
 	return c.fetchN(ctx, url, MaxBody)
 }
 
+// HTTPError is a response other than 200 OK.
+type HTTPError struct{ Code int }
+
+func (e *HTTPError) Error() string { return fmt.Sprintf("HTTP %d", e.Code) }
+
 func (c *Client) fetchN(ctx context.Context, url string, max int64) ([]byte, error) {
+	return c.fetchH(ctx, url, max, nil)
+}
+
+func (c *Client) fetchH(ctx context.Context, url string, max int64, hdr http.Header) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
+	}
+	for k, v := range hdr {
+		req.Header[k] = v
 	}
 	req.Header.Set("User-Agent", c.UserAgent)
 	resp, err := c.HTTP.Do(req)
@@ -123,7 +135,7 @@ func (c *Client) fetchN(ctx context.Context, url string, max int64) ([]byte, err
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+		return nil, &HTTPError{resp.StatusCode}
 	}
 	if int64(len(body)) > max {
 		return nil, fmt.Errorf("response larger than %d bytes", max)
@@ -134,6 +146,21 @@ func (c *Client) fetchN(ctx context.Context, url string, max int64) ([]byte, err
 // GetJSON fetches url and decodes JSON into v.
 func (c *Client) GetJSON(ctx context.Context, url string, ttl time.Duration, v any) error {
 	b, err := c.Get(ctx, url, ttl)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(b, v); err != nil {
+		return fmt.Errorf("bad JSON: %w", err)
+	}
+	return nil
+}
+
+// GetJSONAuth fetches url with extra headers (e.g. Authorization) and
+// decodes JSON into v. Never cached: the answer depends on the caller.
+func (c *Client) GetJSONAuth(ctx context.Context, url string, hdr http.Header, v any) error {
+	start := time.Now()
+	b, err := c.fetchH(ctx, url, MaxBody, hdr)
+	mUpstream.Observe(host(url), time.Since(start), err)
 	if err != nil {
 		return err
 	}

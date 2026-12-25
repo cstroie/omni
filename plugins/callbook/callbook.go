@@ -1,28 +1,24 @@
-// Package callbook provides callsign lookup: HamQTH (if configured),
+// Package callbook provides callsign lookup: HamQTH (with an API key),
 // callook.info (US, keyless) and RadioID (DMR ids, keyless).
 package callbook
 
 import (
-	"encoding/xml"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/cstroie/omni/internal/aprs"
 	"github.com/cstroie/omni/internal/bot"
 	"github.com/cstroie/omni/internal/locate"
+	"github.com/cstroie/omni/internal/web"
 )
 
 func init() { bot.Register(&whois{}) }
 
-type whois struct {
-	mu      sync.Mutex
-	session string
-	expires time.Time
-}
+type whois struct{}
 
 func (*whois) Names() []string { return []string{"whois", "call", "qrz", "who"} }
 func (*whois) Help() string    { return "whois <call>: name, QTH, country, grid, QSL, DMR id" }
@@ -67,18 +63,20 @@ func (w *whois) Run(c *bot.Ctx) ([]string, error) {
 	e := Entry{Call: base}
 	found := false
 	var errs []string
-	if c.Bot.Conf.String("hamqth.user", "") != "" {
-		if err := w.hamqth(c, base, &e); err == nil {
-			found = true
-		} else if !errors.Is(err, errNotFound) {
-			errs = append(errs, "hamqth: "+err.Error())
-		}
-	}
-	if !found && isUS(base) {
+	// US calls: callook.info (FCC data) first; HamQTH records are entered
+	// by users and may be wrong. Other calls: HamQTH.
+	if isUS(base) {
 		if err := callook(c, base, &e); err == nil {
 			found = true
 		} else if !errors.Is(err, errNotFound) {
 			errs = append(errs, "callook: "+err.Error())
+		}
+	}
+	if key := c.Bot.Conf.String("hamqth.key", ""); !found && key != "" {
+		if err := hamqth(c, key, base, &e); err == nil {
+			found = true
+		} else if !errors.Is(err, errNotFound) {
+			errs = append(errs, "hamqth: "+err.Error())
 		}
 	}
 	if err := radioid(c, base, &e, !found); err == nil {
@@ -197,94 +195,58 @@ func radioid(c *bot.Ctx, call string, e *Entry, fill bool) error {
 	return nil
 }
 
-type hqResp struct {
-	Session struct {
-		ID    string `xml:"session_id"`
-		Error string `xml:"error"`
-	} `xml:"session"`
-	Search struct {
-		Callsign string `xml:"callsign"`
-		Nick     string `xml:"nick"`
-		Name     string `xml:"adr_name"`
-		QTH      string `xml:"qth"`
-		Country  string `xml:"country"`
-		Grid     string `xml:"grid"`
-		LoTW     string `xml:"lotw"`
-		EQSL     string `xml:"eqsl"`
-		QSL      string `xml:"qsl"`
-		QSLVia   string `xml:"qsl_via"`
-	} `xml:"search"`
-}
-
-func (w *whois) hamqth(c *bot.Ctx, call string, e *Entry) error {
-	base := c.Bot.Conf.String("hamqth.url", "https://www.hamqth.com/xml.php")
-	for attempt := 0; attempt < 2; attempt++ {
-		sid, err := w.login(c, base)
-		if err != nil {
-			return err
-		}
-		var r hqResp
-		u := base + "?" + url.Values{"id": {sid}, "callsign": {call}, "prg": {"OMNI"}}.Encode()
-		if err := getXML(c, u, &r); err != nil {
-			return err
-		}
-		if r.Session.Error != "" {
-			if strings.Contains(strings.ToLower(r.Session.Error), "not found") {
-				return errNotFound
-			}
-			w.mu.Lock()
-			w.session = "" // expired: log in again
-			w.mu.Unlock()
-			continue
-		}
-		s := r.Search
-		e.Name = s.Nick
-		if e.Name == "" {
-			e.Name = s.Name
-		}
-		e.QTH, e.Country, e.Grid = s.QTH, s.Country, s.Grid
-		var q []string
-		if s.LoTW == "Y" {
-			q = append(q, "LoTW")
-		}
-		if s.EQSL == "Y" {
-			q = append(q, "eQSL")
-		}
-		if s.QSL == "Y" {
-			q = append(q, "card")
-		}
-		if s.QSLVia != "" {
-			q = append(q, "via "+strings.ToUpper(s.QSLVia))
-		}
-		e.QSL = strings.Join(q, " ")
-		return nil
+// hamqth looks a call up with HamQTH API v2 and a user's API key
+// (hqk_...), sent as a bearer token. Keys do not expire; 401 means it was
+// revoked or mistyped, so there is no retry.
+func hamqth(c *bot.Ctx, key, call string, e *Entry) error {
+	base := strings.TrimSuffix(c.Bot.Conf.String("hamqth.api_url", "https://www.hamqth.com/api/v2"), "/")
+	var r struct {
+		Callsign string `json:"callsign"`
+		Nick     string `json:"nick"`
+		Name     string `json:"name"`
+		QTH      string `json:"qth"`
+		Country  string `json:"country"`
+		Location struct {
+			Grid string `json:"grid"`
+		} `json:"location"`
+		QSL struct {
+			Via    *string `json:"via"`
+			Bureau *bool   `json:"bureau"`
+			Direct *bool   `json:"direct"`
+			LoTW   *bool   `json:"lotw"`
+			EQSL   *bool   `json:"eqsl"`
+		} `json:"qsl"`
 	}
-	return errors.New("session error")
-}
-
-func (w *whois) login(c *bot.Ctx, base string) (string, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.session != "" && time.Now().Before(w.expires) {
-		return w.session, nil
-	}
-	var r hqResp
-	u := base + "?" + url.Values{"u": {c.Bot.Conf.String("hamqth.user", "")}, "p": {c.Bot.Conf.String("hamqth.password", "")}}.Encode()
-	if err := getXML(c, u, &r); err != nil {
-		return "", err
-	}
-	if r.Session.ID == "" {
-		return "", fmt.Errorf("login failed: %s", r.Session.Error)
-	}
-	w.session, w.expires = r.Session.ID, time.Now().Add(50*time.Minute)
-	return w.session, nil
-}
-
-// getXML fetches without caching (session URLs must not be cached).
-func getXML(c *bot.Ctx, u string, v any) error {
-	b, err := c.Bot.Web.Get(c, u, 0)
-	if err != nil {
+	hdr := http.Header{"Authorization": {"Bearer " + key}}
+	err := c.Bot.Web.GetJSONAuth(c, base+"/callbook/"+url.PathEscape(call), hdr, &r)
+	var he *web.HTTPError
+	switch {
+	case errors.As(err, &he) && he.Code == http.StatusNotFound:
+		return errNotFound
+	case errors.As(err, &he) && he.Code == http.StatusUnauthorized:
+		return errors.New("API key rejected (revoked or mistyped)")
+	case err != nil:
 		return err
 	}
-	return xml.Unmarshal(b, v)
+	e.Name = r.Nick
+	if e.Name == "" {
+		e.Name = r.Name
+	}
+	e.QTH, e.Country, e.Grid = r.QTH, r.Country, r.Location.Grid
+	yes := func(b *bool) bool { return b != nil && *b }
+	var q []string
+	if yes(r.QSL.LoTW) {
+		q = append(q, "LoTW")
+	}
+	if yes(r.QSL.EQSL) {
+		q = append(q, "eQSL")
+	}
+	if yes(r.QSL.Direct) || yes(r.QSL.Bureau) {
+		q = append(q, "card")
+	}
+	if r.QSL.Via != nil && *r.QSL.Via != "" {
+		q = append(q, "via "+strings.ToUpper(*r.QSL.Via))
+	}
+	e.QSL = strings.Join(q, " ")
+	return nil
 }

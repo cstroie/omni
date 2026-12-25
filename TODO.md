@@ -19,7 +19,7 @@ upstream APIs. These steps need a real network and the operator's machine.
          name), `[http] listen = 127.0.0.1:8073`, optional `public_listen`
    - [ ] Create `/etc/omni/keys.conf` (mode 0600, owner omni): `[aprsis] passcode`
          (`omni passcode OMNI`, or of the call set above), `[aprsfi] key`,
-         `[hamqth] user`/`password`
+         `[hamqth] key` (API key)
    - [ ] Start and check logs (`journalctl -u omni -f` or `/var/log/omni/omni.log`),
          SIGHUP reload, clean stop
 4. Live APRS-IS test (from APRSdroid or aprs.fi, sending to OMNI)

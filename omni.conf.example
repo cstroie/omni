@@ -56,8 +56,10 @@ interval = 30m
 # Optional HamQTH.com account for worldwide callsign lookups (free).
 # Without it, whois uses callook.info (US) and RadioID (DMR users).
 # Better in keys.conf.
-#user = N0CALL
-#password = secret
+# API key: HamQTH settings > Modify profile > Account & privacy >
+# Apps and API keys. Revocable, and OMNI never sees the password.
+# US calls use callook.info first (FCC data), HamQTH only as fallback.
+#key = hqk_0123...
 
 [quake]
 #minmag = 3

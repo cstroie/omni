@@ -11,7 +11,7 @@ import (
 )
 
 func TestWhois(t *testing.T) {
-	logins := 0
+	var lookups []string
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		switch {
@@ -30,18 +30,14 @@ func TestWhois(t *testing.T) {
 			default:
 				fmt.Fprint(w, `{"count":0,"results":[]}`)
 			}
-		case r.URL.Path == "/hamqth":
-			if q.Get("u") != "" {
-				logins++
-				fmt.Fprint(w, `<HamQTH><session><session_id>SID1</session_id></session></HamQTH>`)
+		case strings.HasPrefix(r.URL.Path, "/v2/callbook/"):
+			lookups = append(lookups, strings.TrimPrefix(r.URL.Path, "/v2/callbook/"))
+			if strings.HasSuffix(r.URL.Path, "/YO6XXX") {
+				fmt.Fprint(w, `{"callsign":"YO6XXX","nick":"Costin","qth":"Brasov","country":"Romania",
+					"location":{"grid":"KN25TP"},"qsl":{"lotw":true,"eqsl":false}}`)
 				return
 			}
-			if q.Get("callsign") == "YO6XXX" {
-				fmt.Fprint(w, `<HamQTH><search><callsign>yo6xxx</callsign><nick>Costin</nick><qth>Brasov</qth>
-					<country>Romania</country><grid>KN25TP</grid><lotw>Y</lotw><eqsl>N</eqsl></search></HamQTH>`)
-				return
-			}
-			fmt.Fprint(w, `<HamQTH><session><error>Callsign not found</error></session></HamQTH>`)
+			w.WriteHeader(http.StatusNotFound)
 		}
 	})
 	b := bottest.New(t, `
@@ -50,9 +46,8 @@ url = {{URL}}/callook
 [radioid]
 url = {{URL}}/radioid/
 [hamqth]
-url = {{URL}}/hamqth
-user = test
-password = secret
+api_url = {{URL}}/v2
+key = hqk_test
 `, h)
 	for _, tc := range []struct{ q, want string }{
 		{"whois w1aw", "W1AW: Arrl Hq Operators Club Newington CT, USA FN31pr class club DMR 3109478"},
@@ -65,7 +60,56 @@ password = secret
 			t.Errorf("%q:\n got  %q\n want %q", tc.q, got, tc.want)
 		}
 	}
-	if logins != 1 {
-		t.Errorf("hamqth logins %d, want 1 (session reuse)", logins)
+	for _, c := range lookups {
+		if c == "W1AW" {
+			t.Error("W1AW went to HamQTH: callook found it first")
+		}
+	}
+}
+
+func TestWhoisHamQTHKey(t *testing.T) {
+	var auth []string
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/v2/callbook/"):
+			auth = append(auth, r.Header.Get("Authorization"))
+			switch strings.TrimPrefix(r.URL.Path, "/v2/callbook/") {
+			case "YO6XXX":
+				fmt.Fprint(w, `{"callsign":"YO6XXX","nick":"Costin","name":"Costin Stroie","qth":"Brasov",
+					"country":"Romania","location":{"lat":45.6,"lon":25.6,"grid":"KN25TP"},
+					"qsl":{"via":"YO6ABC","bureau":true,"direct":null,"lotw":true,"eqsl":false}}`)
+			case "YO6BAD":
+				w.WriteHeader(http.StatusUnauthorized)
+				fmt.Fprint(w, `{"status":401,"detail":"Invalid API key."}`)
+			default:
+				w.WriteHeader(http.StatusNotFound)
+				fmt.Fprint(w, `{"status":404,"detail":"Callsign not found."}`)
+			}
+		case r.URL.Path == "/radioid/":
+			fmt.Fprint(w, `{"count":0,"results":[]}`)
+		}
+	})
+	b := bottest.New(t, `
+[radioid]
+url = {{URL}}/radioid/
+[hamqth]
+api_url = {{URL}}/v2/
+key = hqk_test
+`, h)
+	for _, tc := range []struct{ q, want string }{
+		{"whois YO6XXX-9", "YO6XXX: Costin Brasov, Romania KN25TP QSL LoTW card via YO6ABC"},
+		{"whois YO6NONE", "No callbook data for YO6NONE"},
+	} {
+		if got := bottest.Ask(b, "YO6XXX-9", tc.q); got != tc.want {
+			t.Errorf("%q:\n got  %q\n want %q", tc.q, got, tc.want)
+		}
+	}
+	if got := bottest.Ask(b, "YO6XXX-9", "whois YO6BAD"); !strings.Contains(got, "API key rejected") {
+		t.Errorf("bad key: got %q", got)
+	}
+	for _, a := range auth {
+		if a != "Bearer hqk_test" {
+			t.Errorf("Authorization %q, want bearer key", a)
+		}
 	}
 }
