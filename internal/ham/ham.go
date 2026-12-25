@@ -45,7 +45,7 @@ func ParseBand(s string) string {
 var modes = map[string]string{
 	"cw": "CW", "ssb": "SSB", "usb": "SSB", "lsb": "SSB", "fm": "FM", "am": "AM",
 	"ft8": "FT8", "ft4": "FT4", "rtty": "RTTY", "psk": "PSK", "psk31": "PSK", "js8": "JS8",
-	"data": "DATA", "digi": "DATA", "dmr": "DMR", "c4fm": "C4FM", "dstar": "DSTAR",
+	"data": "DATA", "digi": "DATA", "dmr": "DMR", "c4fm": "C4FM", "ysf": "C4FM", "fusion": "C4FM", "dstar": "DSTAR", "d-star": "DSTAR",
 }
 
 // ParseMode normalises a mode name, or returns "".

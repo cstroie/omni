@@ -61,6 +61,15 @@ interval = 30m
 #minmag = 3
 #radius_km = 1000
 
+[repeater]
+# Downloaded every 24 h into store.dir/repeaters.json. Empty disables a source.
+#hearham_url = https://hearham.com/api/repeaters/v1
+#repeatermap_url = https://www.repeatermap.de/apinew.php
+
+[osm]
+#url = https://overpass-api.de/api/interpreter
+#radius_m = 25000
+
 [http]
 # Optional web pages, off unless set.
 # listen: everything (status page, /status.json, /metrics). Keep private.

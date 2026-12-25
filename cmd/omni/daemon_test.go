@@ -36,6 +36,9 @@ passcode = 1234
 tx_gap = 10ms
 [store]
 dir = ` + t.TempDir() + `
+[repeater]
+hearham_url =
+repeatermap_url =
 `))
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

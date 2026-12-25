@@ -14,7 +14,7 @@ WXBOT, EMAIL-2, WHO-IS, ANSRVR on APRS.
 
 ## Status
 
-Phases 1-4 done.
+Phases 1-5 done.
 
 - Core: APRS-IS client with reconnect, packet codec (messages, acks,
   reply-acks, third-party; positions uncompressed, compressed, Mic-E;
@@ -44,6 +44,9 @@ Phases 1-4 done.
 | `dx [band] [mode] [call] [topN]` | DX cluster spots | DXSummit |
 | `quake [loc\|big] [topN]` | recent quakes near you, or M6+ worldwide | USGS |
 | `qcode <QXX>` | Q-code meaning | built in |
+| `rpt [band] [mode] [topN] [loc]` | nearest repeaters (FM/DMR/C4FM/D-STAR) | HearHam, repeatermap.de (daily) |
+| `near <category> [topN] [loc]` | nearest fuel, hospital, pharmacy, atm, hotel, peak... | OpenStreetMap Overpass |
+| `cwop [station\|loc]` | weather station report, nearest by default | findu.com, aprs.fi |
 
 Aliases: `whereis`, `whereami`, `bearing`, `moonphase`, `sunrise`, `sunset`.
 Append `imperial`/`imp` or `metric` to any command to choose units
@@ -157,9 +160,7 @@ Ideas merged from qrmbot, MPAD (DF1JSL) and the 9M2PJU-4 bot.
 2. ~~Positions and location commands~~
 3. ~~Radio info~~ (`cwop` moved to 5: needs a nearby-station source)
 4. ~~Query language~~
-5. Nearby: `cwop [id|loc]` nearest weather station, `repeater [2m|70cm] [fm|dmr|c4fm|dstar] [topN]` (HearHam,
-   repeatermap.de), OSM categories `fuel`, `hospital`, `police`, `atm`,
-   `pharmacy`... via Overpass API.
+5. ~~Nearby~~
 6. Community: `seen`, store-and-forward `msg`, groups `cq`/`join`, bulletins.
 7. Gateways (registered users): email `mail` + replies (SMTP out, Maildir /
    `omni mail-in` in), `posmsg <email>` position report, Telegram,

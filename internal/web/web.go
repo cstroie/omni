@@ -90,7 +90,19 @@ func (c *Client) Get(ctx context.Context, url string, ttl time.Duration) ([]byte
 	return body, nil
 }
 
+// Download fetches a large resource (up to max bytes) without caching.
+func (c *Client) Download(ctx context.Context, url string, max int64) ([]byte, error) {
+	start := time.Now()
+	b, err := c.fetchN(ctx, url, max)
+	mUpstream.Observe(host(url), time.Since(start), err)
+	return b, err
+}
+
 func (c *Client) fetch(ctx context.Context, url string) ([]byte, error) {
+	return c.fetchN(ctx, url, MaxBody)
+}
+
+func (c *Client) fetchN(ctx context.Context, url string, max int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -106,12 +118,15 @@ func (c *Client) fetch(ctx context.Context, url string) ([]byte, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxBody))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
 	if err != nil {
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	if int64(len(body)) > max {
+		return nil, fmt.Errorf("response larger than %d bytes", max)
 	}
 	return body, nil
 }

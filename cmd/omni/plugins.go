@@ -5,10 +5,13 @@ package main
 import (
 	_ "github.com/cstroie/aprs/plugins/callbook"
 	_ "github.com/cstroie/aprs/plugins/core"
+	_ "github.com/cstroie/aprs/plugins/cwop"
 	_ "github.com/cstroie/aprs/plugins/metar"
+	_ "github.com/cstroie/aprs/plugins/osm"
 	_ "github.com/cstroie/aprs/plugins/prop"
 	_ "github.com/cstroie/aprs/plugins/qcode"
 	_ "github.com/cstroie/aprs/plugins/quake"
+	_ "github.com/cstroie/aprs/plugins/repeater"
 	_ "github.com/cstroie/aprs/plugins/spots"
 	_ "github.com/cstroie/aprs/plugins/where"
 	_ "github.com/cstroie/aprs/plugins/wx"
