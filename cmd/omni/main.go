@@ -109,6 +109,7 @@ func newLogger(conf *config.Config) *slog.Logger {
 type consoleOut struct{ maxParts int }
 
 func (o consoleOut) SendMessage(to, text string) { o.reply(to, []string{text}) }
+func (o consoleOut) SendRaw(payload string)      { fmt.Printf("  -> raw: %s\n", payload) }
 
 func (o consoleOut) reply(to string, lines []string) {
 	for _, p := range split(lines, o.maxParts) {

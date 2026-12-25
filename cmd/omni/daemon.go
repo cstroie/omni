@@ -97,6 +97,7 @@ func runDaemon(ctx context.Context, conf *config.Config, log *slog.Logger, confP
 		return err
 	}
 	d.is.Filter = d.track.Filter()
+	d.bot.OnWatch = d.track.Touch
 
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
@@ -154,6 +155,9 @@ func (d *daemon) queue(payload string) {
 		d.log.Warn("tx queue full, dropping", "line", line)
 	}
 }
+
+// SendRaw implements bot.RawSender (bulletins).
+func (d *daemon) SendRaw(payload string) { d.queue(payload) }
 
 // SendMessage implements bot.Sender: segment, assign ids, track for retry.
 func (d *daemon) SendMessage(to, text string) { d.reply(to, []string{text}) }
@@ -229,6 +233,7 @@ func (d *daemon) receive(line string) {
 	if p.Kind == aprs.KindPosition || p.Kind == aprs.KindObject {
 		mPosHeard.Inc()
 		d.bot.Loc.Heard(p, time.Now())
+		d.bot.Heard(p.Src)
 		return
 	}
 	if p.Addressee != d.name && p.Addressee != d.is.Call {
@@ -263,6 +268,7 @@ func (d *daemon) receive(line string) {
 			return // never talk to ourselves
 		}
 		d.track.Touch(p.Src)
+		d.bot.Heard(p.Src)
 		go func(from, text string) {
 			d.reply(from, d.bot.Handle(context.Background(), from, text))
 		}(p.Src, p.Text)

@@ -4,6 +4,7 @@ package main
 // to drop it from the binary; disable at runtime with bot.disable.
 import (
 	_ "github.com/cstroie/aprs/plugins/callbook"
+	_ "github.com/cstroie/aprs/plugins/community"
 	_ "github.com/cstroie/aprs/plugins/core"
 	_ "github.com/cstroie/aprs/plugins/cwop"
 	_ "github.com/cstroie/aprs/plugins/metar"

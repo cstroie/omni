@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cstroie/aprs/internal/aprs"
 	"github.com/cstroie/aprs/internal/config"
 	"github.com/cstroie/aprs/internal/locate"
 	"github.com/cstroie/aprs/internal/stats"
@@ -35,6 +36,59 @@ type Service interface {
 // Sender delivers a message to an APRS station.
 type Sender interface {
 	SendMessage(to, text string)
+}
+
+// RawSender is implemented by outputs that can send any APRS payload
+// (bulletins, objects). Optional.
+type RawSender interface {
+	SendRaw(payload string)
+}
+
+// HeardHook is called (synchronously, keep it fast) for every station
+// the bot hears, by position or by message.
+type HeardHook func(b *Bot, call string)
+
+var heardHooks []HeardHook
+
+// RegisterHeard adds a heard hook; plugins call it from init().
+func RegisterHeard(h HeardHook) {
+	regMu.Lock()
+	heardHooks = append(heardHooks, h)
+	regMu.Unlock()
+}
+
+// Heard runs the heard hooks for call.
+func (b *Bot) Heard(call string) {
+	regMu.Lock()
+	hs := heardHooks
+	regMu.Unlock()
+	for _, h := range hs {
+		h(b, call)
+	}
+}
+
+// Watch asks the APRS-IS link to receive packets from call (it adds the
+// station to the server-side filter). No-op without a link.
+func (b *Bot) Watch(call string) {
+	if b.OnWatch != nil {
+		b.OnWatch(call)
+	}
+}
+
+// IsAdmin reports whether call (any SSID) is the owner or in bot.admins.
+// APRS-IS sender calls are not authenticated: admin commands must be
+// harmless if spoofed.
+func (b *Bot) IsAdmin(call string) bool {
+	base := aprs.BaseCall(call)
+	if b.Owner != "" && base == aprs.BaseCall(b.Owner) {
+		return true
+	}
+	for _, a := range b.Conf.List("bot.admins") {
+		if strings.EqualFold(aprs.BaseCall(a), base) {
+			return true
+		}
+	}
+	return false
 }
 
 // Ctx is the per-invocation context.
@@ -108,6 +162,7 @@ type Bot struct {
 	Timeout time.Duration
 	Web     *web.Client
 	Loc     *locate.Resolver
+	OnWatch func(call string) // set by the daemon: add call to the filter
 
 	cmds    map[string]Command
 	order   []string

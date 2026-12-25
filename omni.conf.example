@@ -9,6 +9,8 @@ name = OMNI
 owner = N0CALL
 # Public command list URL, shown by "?" when the list is too long.
 #help_url = https://omni.example.org/commands
+# Extra admin callsigns (any SSID), comma separated.
+#admins = YO6ABC, YO6DEF
 # Max message parts per reply (67 chars each).
 max_parts = 3
 # Per-station rate limit: burst messages, then one per rate_every.
@@ -60,6 +62,24 @@ interval = 30m
 [quake]
 #minmag = 3
 #radius_km = 1000
+
+[saf]
+# Store-and-forward messages (msg command).
+#keep = 168h
+#max_per_call = 5
+#max_per_sender = 10
+#max_len = 200
+#notify = true
+
+[groups]
+#max_members = 30
+#max_per_call = 5
+
+[bln]
+# Bulletins, sent by the owner and bot.admins. APRS-IS source calls are
+# not authenticated: keep admin powers harmless.
+#repeat = 3
+#every = 20m
 
 [repeater]
 # Downloaded every 24 h into store.dir/repeaters.json. Empty disables a source.

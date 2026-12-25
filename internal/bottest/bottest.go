@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/cstroie/aprs/internal/aprs"
 	"github.com/cstroie/aprs/internal/bot"
@@ -42,6 +44,59 @@ func Heard(t *testing.T, b *bot.Bot, line string) {
 		t.Fatal(err)
 	}
 	b.Loc.Heard(p, timeNow())
+	b.Heard(p.Src)
+}
+
+// Outbox records what the bot sends on its own (not replies).
+type Outbox struct {
+	mu   sync.Mutex
+	msgs []string
+	raw  []string
+}
+
+// Capture installs and returns an Outbox as b.Out.
+func Capture(b *bot.Bot) *Outbox {
+	o := &Outbox{}
+	b.Out = o
+	return o
+}
+
+func (o *Outbox) SendMessage(to, text string) {
+	o.mu.Lock()
+	o.msgs = append(o.msgs, to+": "+text)
+	o.mu.Unlock()
+}
+
+func (o *Outbox) SendRaw(payload string) {
+	o.mu.Lock()
+	o.raw = append(o.raw, payload)
+	o.mu.Unlock()
+}
+
+// Wait returns the messages sent once at least n arrived (or after 2 s).
+func (o *Outbox) Wait(n int) []string {
+	for i := 0; i < 200; i++ {
+		o.mu.Lock()
+		if len(o.msgs) >= n {
+			l := append([]string(nil), o.msgs...)
+			o.mu.Unlock()
+			return l
+		}
+		o.mu.Unlock()
+		time.Sleep(10 * time.Millisecond)
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return append([]string(nil), o.msgs...)
+}
+
+// Take returns and clears the recorded messages and raw payloads.
+func (o *Outbox) Take() (msgs, raw []string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	msgs, raw = o.msgs, o.raw
+	o.msgs, o.raw = nil, nil
+	return
 }
 
 // Ask runs one command and returns the joined reply.
