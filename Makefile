@@ -32,7 +32,7 @@ dist: cross
 		dist/$(BIN)-linux-armv7 dist/$(BIN)-linux-mipsle; do \
 		p=$$(basename $$b)-$(VERSION); \
 		tar -czf dist/$$p.tar.gz --transform "s,^dist/$(BIN)-linux-[a-z0-9]*$$,$(BIN),;s,^,$$p/," \
-			$$b init omni.conf.example README.md || exit 1; \
+			$$b init omni.conf.example README.md LICENSE || exit 1; \
 	done
 	cd dist && sha256sum *.tar.gz > SHA256SUMS
 
