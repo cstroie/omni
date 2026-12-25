@@ -142,6 +142,10 @@ interval = 30m
 [sonde]
 #url = https://api.v2.sondehub.org
 #radius_km = 300
+# Landing forecast. SondeHub limits its predictor for third-party apps
+# (HTTP 403); enable only with access granted, see
+# https://github.com/projecthorus/sondehub-infra/wiki/3rd-party-predictor-access
+#predictions = no
 
 [repeater]
 # Downloaded every 24 h into store.dir/repeaters.json. Empty disables a source.

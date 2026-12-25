@@ -82,12 +82,19 @@ upstream table shows failures.
 - [x] DXSummit: spot fields
 - [x] HearHam: repeater fields (some upstream records are garbled,
       e.g. "Judeoul" for "Judetul"); repeatermap.de not checked separately
-- [ ] Overpass API: `out center` output (502 and timeouts during the test)
-- [ ] findu.com `wxnear.cgi` and aprs.fi `what=wx`: `cwop` answered "no
-      weather station found near KN24rw"; not yet confirmed as correct
+- [x] Overpass API: `out center` output (`near fuel`, `near pharmacy`; the
+      502s and timeouts earlier were an Overpass outage)
+- [ ] findu.com `wxnear.cgi` returns an empty page for every query (even
+      New York), so `cwop` never finds a station near a location; `cwop
+      <station>` still works through aprs.fi `what=wx`. See "cwop without
+      findu.com" below.
 - [x] SatNOGS DB transmitters and CelesTrak TLE groups
-- [ ] SondeHub: `/sondes` and `/predictions` (none within 300 km during the
-      test, so parsing is unconfirmed)
+- [x] SondeHub `/sondes`: fields confirmed; `sonde <serial>` now uses the
+      3-hour worldwide list (`/sondes?last=10800`), not the predictor
+- [ ] SondeHub `/predictions`: refused with HTTP 403 ("access is currently
+      limited", https://github.com/projecthorus/sondehub-infra/wiki/3rd-party-predictor-access).
+      Now opt-in (`sonde.predictions`, default off) and a failure no longer
+      breaks the reply. Ask SondeHub for access if the landing forecast is wanted.
 - [x] HamQTH (API v2 with an API key; the user/password login is removed),
       callook.info (tried first for US calls), RadioID
 - [ ] Telegram Bot API, DAPNET (`hampager.de/api/calls`), the chosen SMS provider

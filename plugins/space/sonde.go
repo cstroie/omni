@@ -42,7 +42,7 @@ type sondeCmd struct{}
 
 func (sondeCmd) Names() []string { return []string{"sonde", "radiosonde"} }
 func (sondeCmd) Help() string {
-	return "sonde [serial] [loc]: nearest flying radiosonde or one by serial, with landing forecast"
+	return "sonde [serial] [loc]: nearest flying radiosonde or one by serial"
 }
 
 func (sondeCmd) Run(c *bot.Ctx) ([]string, error) {
@@ -79,15 +79,35 @@ func (sondeCmd) Run(c *bot.Ctx) ([]string, error) {
 			return geo.Distance(me.Lat, me.Lon, l[i].Lat, l[i].Lon) < geo.Distance(me.Lat, me.Lon, l[j].Lat, l[j].Lon)
 		})
 		tel, serial = &l[0], l[0].Serial
+	} else {
+		// By serial: the latest frame of every sonde heard in the last 3 h
+		// (a few hundred worldwide, small).
+		var m map[string]telemetry
+		if err := c.Bot.Web.GetJSON(c, base+"/sondes?last=10800", time.Minute, &m); err != nil {
+			return nil, fmt.Errorf("sondehub: %w", err)
+		}
+		for k, t := range m {
+			if strings.EqualFold(k, serial) {
+				t := t
+				if t.Serial == "" {
+					t.Serial = k
+				}
+				tel = &t
+			}
+		}
 	}
-	var preds []prediction
-	if err := c.Bot.Web.GetJSON(c, base+"/predictions?"+url.Values{"vehicles": {serial}}.Encode(), time.Minute, &preds); err != nil {
-		return nil, fmt.Errorf("sondehub: %w", err)
-	}
+	// Landing forecast: SondeHub limits predictor access for third-party
+	// apps (HTTP 403), so it is opt-in and never fails the reply.
 	var pr *prediction
-	for i := range preds {
-		if strings.EqualFold(preds[i].Vehicle, serial) {
-			pr = &preds[i]
+	if c.Bot.Conf.Bool("sonde.predictions", false) {
+		var preds []prediction
+		if err := c.Bot.Web.GetJSON(c, base+"/predictions?"+url.Values{"vehicles": {serial}}.Encode(), time.Minute, &preds); err != nil {
+			c.Bot.Log.Warn("sonde prediction", "serial", serial, "err", err)
+		}
+		for i := range preds {
+			if strings.EqualFold(preds[i].Vehicle, serial) {
+				pr = &preds[i]
+			}
 		}
 	}
 	if tel == nil && pr == nil {

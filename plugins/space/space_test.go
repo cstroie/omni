@@ -38,6 +38,10 @@ func TestSpace(t *testing.T) {
 				"T7654321":{"datetime":"%s","lat":44.0,"lon":26.0,"alt":3000,"vel_v":-12}}`,
 				now.Add(-2*time.Minute).Format(time.RFC3339), now.Format(time.RFC3339))
 		case "/sh/predictions":
+			if r.URL.Query().Get("vehicles") == "T7654321" {
+				http.Error(w, "Prediction / Tawhiri access is currently limited", http.StatusForbidden)
+				return
+			}
 			if r.URL.Query().Get("vehicles") != "S1234567" {
 				fmt.Fprint(w, `[]`)
 				return
@@ -47,7 +51,7 @@ func TestSpace(t *testing.T) {
 				now.Format(time.RFC3339), now.Unix(), time.Date(2030, 1, 1, 13, 42, 0, 0, time.UTC).Unix())
 		}
 	})
-	b := bottest.New(t, "[sat]\ntle_urls = {{URL}}/tle\nsatnogs_url = {{URL}}/satnogs\n[sonde]\nurl = {{URL}}/sh", h)
+	b := bottest.New(t, "[sat]\ntle_urls = {{URL}}/tle\nsatnogs_url = {{URL}}/satnogs\n[sonde]\nurl = {{URL}}/sh\npredictions = yes", h)
 	bottest.Heard(t, b, "YO6XXX-9>APRS:=4539.12N/02535.65E-")
 	db.load(context.Background(), b)
 
@@ -77,6 +81,17 @@ func TestSpace(t *testing.T) {
 	}
 	if got := bottest.Ask(b, "YO6XXX-9", "sonde X999999"); got != "No recent data for sonde X999999" {
 		t.Error(got)
+	}
+	// By serial, from the recent list; a refused prediction leaves the
+	// telemetry (SondeHub limits its predictor for third-party apps).
+	if got := bottest.Ask(b, "YO6XXX-9", "sonde T7654321"); !strings.HasPrefix(got, "T7654321 3000m -12m/s KN") || strings.Contains(got, "Landing") {
+		t.Error("serial, prediction refused:", got)
+	}
+	// Predictions off (the default): no landing line, no predictor call.
+	b2 := bottest.New(t, "[sonde]\nurl = {{URL}}/sh", h)
+	bottest.Heard(t, b2, "YO6XXX-9>APRS:=4539.12N/02535.65E-")
+	if got := bottest.Ask(b2, "YO6XXX-9", "sonde"); got != "S1234567 21500m +5m/s 403.50MHz KN25wv 36km NE 2m ago" {
+		t.Error("predictions off:", got)
 	}
 }
 
