@@ -126,6 +126,17 @@ interval = 30m
 #timeout = 10s
 #args = true
 
+[sat]
+# TLE sources, cached daily in store.dir/tle.txt.
+#tle_urls = https://celestrak.org/NORAD/elements/gp.php?GROUP=amateur&FORMAT=tle, https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle
+#satnogs_url = https://db.satnogs.org/api/transmitters/?format=json
+#min_el = 10
+#vis_min_el = 20
+
+[sonde]
+#url = https://api.v2.sondehub.org
+#radius_km = 300
+
 [repeater]
 # Downloaded every 24 h into store.dir/repeaters.json. Empty disables a source.
 #hearham_url = https://hearham.com/api/repeaters/v1

@@ -14,6 +14,7 @@ import (
 	_ "github.com/cstroie/aprs/plugins/qcode"
 	_ "github.com/cstroie/aprs/plugins/quake"
 	_ "github.com/cstroie/aprs/plugins/repeater"
+	_ "github.com/cstroie/aprs/plugins/space"
 	_ "github.com/cstroie/aprs/plugins/spots"
 	_ "github.com/cstroie/aprs/plugins/where"
 	_ "github.com/cstroie/aprs/plugins/wx"

@@ -14,7 +14,7 @@ WXBOT, EMAIL-2, WHO-IS, ANSRVR on APRS.
 
 ## Status
 
-Phases 1-7 done.
+Phases 1-8 done.
 
 - Core: APRS-IS client with reconnect, packet codec (messages, acks,
   reply-acks, third-party; positions uncompressed, compressed, Mic-E;
@@ -59,6 +59,10 @@ Phases 1-7 done.
 | `dapnet`/`dapnethp <call> <text>` | page a DAPNET pager (high priority) | hampager.de |
 | `sms <alias> <text>` | SMS through a configurable HTTP provider | any HTTP API |
 | `[exec.NAME]` in config | any external program as a command | local |
+| `satpass <sat> [topN] [loc]` | next passes over 10 deg: day, AOS, duration, max elevation, direction | CelesTrak TLE, SGP4 (built in) |
+| `vispass <sat> [topN] [loc]` | visible passes, 7 days (satellite sunlit, sky dark) | same |
+| `satfreq <sat>` | active uplink/downlink frequencies and modes | SatNOGS DB |
+| `sonde [serial] [loc]` | nearest radiosonde or by serial, with landing forecast | SondeHub |
 
 Aliases: `whereis`, `whereami`, `bearing`, `moonphase`, `sunrise`, `sunset`.
 Append `imperial`/`imp` or `metric` to any command to choose units
@@ -199,8 +203,7 @@ Ideas merged from qrmbot, MPAD (DF1JSL) and the 9M2PJU-4 bot.
 5. ~~Nearby~~
 6. ~~Community~~
 7. ~~Gateways~~ (inbound SMS needs provider webhooks: later)
-8. Space: `satpass`/`vispass <sat> [topN]` (CelesTrak TLE, SGP4), `satfreq`
-   (JE9PEL list), `sonde <id>` landing prediction (aprs.fi + Tawhiri).
+8. ~~Space~~ (SGP4 checked against python-sgp4, passes against PyEphem)
 9. Extras: `m8b`, localisation (`lang xx`), registered tocall, packaging.
 
 ## Notes

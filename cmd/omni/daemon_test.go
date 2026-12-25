@@ -39,6 +39,9 @@ dir = ` + t.TempDir() + `
 [repeater]
 hearham_url =
 repeatermap_url =
+[sat]
+tle_urls =
+satnogs_url =
 `))
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
