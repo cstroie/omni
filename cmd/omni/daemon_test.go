@@ -1,0 +1,88 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"io"
+	"log/slog"
+	"net"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cstroie/aprs/internal/config"
+)
+
+// TestDaemonRoundTrip runs the daemon against a fake APRS-IS server:
+// a message to OMNI must be acked and answered.
+func TestDaemonRoundTrip(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+
+	conf := config.New()
+	conf.Parse(strings.NewReader(`
+[bot]
+name = OMNI
+owner = YO6XXX
+[aprsis]
+servers = ` + ln.Addr().String() + `
+passcode = 1234
+tx_gap = 10ms
+[store]
+dir = ` + t.TempDir() + `
+`))
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	done := make(chan error, 1)
+	go func() { done <- runDaemon(ctx, conf, log, "/nonexistent/omni.conf") }()
+
+	conn, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	r := bufio.NewReader(conn)
+	login, _ := r.ReadString('\n')
+	if !strings.HasPrefix(login, "user OMNI pass 1234 vers OMNI ") || !strings.Contains(login, "filter g/OMNI") {
+		t.Fatalf("login %q", login)
+	}
+	io.WriteString(conn, "# logresp OMNI verified, server TEST\r\n")
+	io.WriteString(conn, "YO6XXX-9>APDR16,TCPIP*,qAC,TEST::OMNI     :ping{7\r\n")
+	io.WriteString(conn, "YO6XXX-9>APDR16,TCPIP*,qAC,TEST::OMNI     :ping{7\r\n") // retry: ack again, no 2nd reply
+
+	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	var acks, replies int
+	var replyID string
+	for acks < 2 || replies < 1 {
+		l, err := r.ReadString('\n')
+		if err != nil {
+			t.Fatalf("read: %v (acks=%d replies=%d)", err, acks, replies)
+		}
+		l = strings.TrimSpace(l)
+		if !strings.HasPrefix(l, "OMNI>APZOMN,TCPIP*::YO6XXX-9 :") {
+			continue
+		}
+		body := strings.TrimPrefix(l, "OMNI>APZOMN,TCPIP*::YO6XXX-9 :")
+		switch {
+		case body == "ack7":
+			acks++
+		case strings.HasPrefix(body, "pong{"):
+			replies++
+			replyID = strings.TrimPrefix(body, "pong{")
+		default:
+			t.Errorf("unexpected %q", l)
+		}
+	}
+	// Ack our reply; nothing more should arrive.
+	io.WriteString(conn, "YO6XXX-9>APDR16,TCPIP*,qAC,TEST::OMNI     :ack"+replyID+"\r\n")
+	conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	if l, err := r.ReadString('\n'); err == nil && strings.Contains(l, "pong") {
+		t.Errorf("duplicate reply %q", l)
+	}
+	cancel()
+	<-done
+}

@@ -1,0 +1,8 @@
+# /etc/conf.d/omni: options for the OMNI OpenRC service.
+
+#OMNI_CONF="/etc/omni/omni.conf"
+#OMNI_USER="omni"
+#OMNI_GROUP="omni"
+#OMNI_STATE="/var/lib/omni"
+#OMNI_LOG="/var/log/omni/omni.log"
+#OMNI_OPTS=""

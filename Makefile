@@ -1,0 +1,46 @@
+BIN      := omni
+VERSION  := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS  := -s -w -X main.version=$(VERSION)
+GOFLAGS  := -trimpath
+PREFIX   ?= /usr/local
+DESTDIR  ?=
+export CGO_ENABLED := 0
+
+.PHONY: all build test vet cross install install-systemd install-openrc clean
+
+all: vet test build
+
+build:
+	go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/omni
+
+test:
+	go test ./...
+
+vet:
+	go vet ./...
+
+cross:
+	GOOS=linux GOARCH=amd64        go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o dist/$(BIN)-linux-amd64 ./cmd/omni
+	GOOS=linux GOARCH=arm64        go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o dist/$(BIN)-linux-arm64 ./cmd/omni
+	GOOS=linux GOARCH=arm GOARM=6  go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o dist/$(BIN)-linux-armv6 ./cmd/omni
+	GOOS=linux GOARCH=arm GOARM=7  go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o dist/$(BIN)-linux-armv7 ./cmd/omni
+	GOOS=linux GOARCH=mipsle GOMIPS=softfloat go build $(GOFLAGS) -ldflags '$(LDFLAGS)' -o dist/$(BIN)-linux-mipsle ./cmd/omni
+
+# Binary + config. Then run install-systemd or install-openrc.
+install: build
+	install -Dm755 $(BIN) $(DESTDIR)$(PREFIX)/bin/$(BIN)
+	install -d -m750 $(DESTDIR)/etc/omni
+	[ -e $(DESTDIR)/etc/omni/omni.conf ] || install -m640 omni.conf.example $(DESTDIR)/etc/omni/omni.conf
+	@id omni >/dev/null 2>&1 || echo "create the service user: useradd -r -s /sbin/nologin omni  (Alpine: adduser -S -D -H omni)"
+
+install-systemd:
+	install -Dm644 init/omni.service $(DESTDIR)/etc/systemd/system/omni.service
+	@echo "systemctl daemon-reload && systemctl enable --now omni"
+
+install-openrc:
+	install -Dm755 init/omni.openrc $(DESTDIR)/etc/init.d/omni
+	[ -e $(DESTDIR)/etc/conf.d/omni ] || install -Dm644 init/omni.confd $(DESTDIR)/etc/conf.d/omni
+	@echo "rc-update add omni default && rc-service omni start"
+
+clean:
+	rm -rf $(BIN) dist

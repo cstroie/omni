@@ -1,0 +1,39 @@
+#!/sbin/openrc-run
+# OpenRC service for OMNI multi-service APRS-IS bot.
+
+name="omni"
+description="OMNI multi-service APRS-IS bot"
+
+: ${OMNI_CONF:=/etc/omni/omni.conf}
+: ${OMNI_USER:=omni}
+: ${OMNI_GROUP:=omni}
+: ${OMNI_STATE:=/var/lib/omni}
+: ${OMNI_LOG:=/var/log/omni/omni.log}
+
+supervisor="supervise-daemon"
+command="/usr/local/bin/omni"
+command_args="-c ${OMNI_CONF} ${OMNI_OPTS}"
+command_user="${OMNI_USER}:${OMNI_GROUP}"
+output_log="${OMNI_LOG}"
+error_log="${OMNI_LOG}"
+respawn_delay=10
+respawn_max=0
+
+extra_started_commands="reload"
+
+depend() {
+	need net
+	after dns
+}
+
+start_pre() {
+	checkpath -d -m 0750 -o "${command_user}" "${OMNI_STATE}"
+	checkpath -d -m 0750 -o "${command_user}" "$(dirname "${OMNI_LOG}")"
+	checkpath -f -m 0640 -o "${command_user}" "${OMNI_LOG}"
+}
+
+reload() {
+	ebegin "Reloading ${name}"
+	supervise-daemon "${RC_SVCNAME}" --signal HUP
+	eend $?
+}

@@ -1,0 +1,44 @@
+# OMNI configuration (/etc/omni/omni.conf).
+# Secrets (passcode, API keys) may go in keys.conf next to this file
+# (mode 0600, same syntax); values there override this file.
+
+[bot]
+# APRS alias users send messages to.
+name = OMNI
+# Operator callsign (required; used for station identification).
+owner = N0CALL
+# Max message parts per reply (67 chars each).
+max_parts = 3
+# Per-station rate limit: burst messages, then one per rate_every.
+rate_burst = 5
+rate_every = 12s
+# Command timeout.
+timeout = 20s
+# Comma-separated commands/services to disable.
+#disable = ver
+
+[aprsis]
+# Login callsign (defaults to bot.name).
+#call = OMNI
+# Passcode for the login call: omni passcode OMNI   (better in keys.conf)
+#passcode = 12345
+servers = rotate.aprs2.net:14580, euro.aprs2.net:14580
+# Server-side filter (defaults to g/<name>).
+#filter = g/OMNI
+tx_gap = 1500ms
+
+[beacon]
+interval = 30m
+#lat = 45.6520
+#lon = 25.5942
+# Symbol table + code.
+#symbol = /?
+#comment = OMNI APRS bot
+#status = OMNI multi-service bot. Send ? for help. Op N0CALL
+
+[store]
+dir = /var/lib/omni
+
+[log]
+# debug, info, warn, error (reload with SIGHUP)
+level = info

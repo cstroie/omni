@@ -1,0 +1,224 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/cstroie/aprs/internal/aprs"
+	"github.com/cstroie/aprs/internal/aprsis"
+	"github.com/cstroie/aprs/internal/bot"
+	"github.com/cstroie/aprs/internal/config"
+	"github.com/cstroie/aprs/internal/msg"
+	"github.com/cstroie/aprs/internal/store"
+)
+
+// ToCall identifies OMNI as the APRS destination (experimental APZ range
+// until a tocall is registered).
+const ToCall = "APZOMN"
+
+func split(text string, maxParts int) []string {
+	return msg.Split(aprs.Sanitize(text), msg.MaxText, maxParts)
+}
+
+// daemon wires the APRS-IS client, message engine and bot together.
+type daemon struct {
+	conf     *config.Config
+	log      *slog.Logger
+	is       *aprsis.Client
+	eng      *msg.Engine
+	bot      *bot.Bot
+	name     string
+	maxParts int
+	tx       chan string
+	wg       sync.WaitGroup
+}
+
+func runDaemon(ctx context.Context, conf *config.Config, log *slog.Logger, confPath string) error {
+	name := strings.ToUpper(conf.String("bot.name", "OMNI"))
+	login := strings.ToUpper(conf.String("aprsis.call", name))
+	pass := conf.Int("aprsis.passcode", -1)
+	if pass < 0 {
+		return fmt.Errorf("aprsis.passcode not set (run: omni passcode %s)", login)
+	}
+	if conf.String("bot.owner", "") == "" {
+		return fmt.Errorf("bot.owner (operator callsign) is required")
+	}
+	servers := conf.List("aprsis.servers")
+	if len(servers) == 0 {
+		servers = []string{"rotate.aprs2.net:14580"}
+	}
+	filter := conf.String("aprsis.filter", "g/"+name)
+
+	st, err := store.Open(conf.String("store.dir", "/var/lib/omni"))
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	d := &daemon{
+		conf: conf, log: log, name: name,
+		maxParts: conf.Int("bot.max_parts", 3),
+		eng:      msg.NewEngine(),
+		tx:       make(chan string, 256),
+		is: &aprsis.Client{Servers: servers, Call: login, Pass: pass, Filter: filter,
+			Software: "OMNI", Version: version, Log: log},
+	}
+	d.bot = bot.New(conf, st, log, d, version)
+
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	defer signal.Stop(hup)
+
+	for _, s := range d.bot.Services() {
+		s := s
+		d.wg.Add(1)
+		go func() {
+			defer d.wg.Done()
+			if err := s.Start(ctx, d.bot); err != nil && ctx.Err() == nil {
+				log.Error("service stopped", "service", s.Name(), "err", err)
+			}
+		}()
+	}
+	d.wg.Add(2)
+	go func() { defer d.wg.Done(); d.transmitter(ctx) }()
+	go func() { defer d.wg.Done(); d.scheduler(ctx, hup, confPath) }()
+
+	log.Info("starting", "name", name, "login", login, "version", version, "commands", len(d.bot.Commands()))
+	err = d.is.Run(ctx, d.receive)
+	d.wg.Wait()
+	return err
+}
+
+// transmitter paces outgoing lines.
+func (d *daemon) transmitter(ctx context.Context) {
+	gap := d.conf.Duration("aprsis.tx_gap", 1500*time.Millisecond)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case line := <-d.tx:
+			if err := d.is.Send(line); err != nil {
+				d.log.Warn("tx failed", "err", err, "line", line)
+			} else {
+				d.log.Debug("tx", "line", line)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(gap):
+			}
+		}
+	}
+}
+
+func (d *daemon) queue(payload string) {
+	line := aprs.Header(d.name, ToCall, "TCPIP*") + ":" + payload
+	select {
+	case d.tx <- line:
+	default:
+		d.log.Warn("tx queue full, dropping", "line", line)
+	}
+}
+
+// SendMessage implements bot.Sender: segment, assign ids, track for retry.
+func (d *daemon) SendMessage(to, text string) {
+	for _, part := range split(text, d.maxParts) {
+		id := d.eng.NextID()
+		d.eng.Track(to, part, id)
+		d.queue(aprs.MessagePayload(to, part, id))
+	}
+}
+
+func (d *daemon) scheduler(ctx context.Context, hup <-chan os.Signal, confPath string) {
+	retry := time.NewTicker(5 * time.Second)
+	defer retry.Stop()
+	every := d.conf.Duration("beacon.interval", 30*time.Minute)
+	beacon := time.NewTicker(every)
+	defer beacon.Stop()
+	first := time.After(30 * time.Second)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-retry.C:
+			for _, o := range d.eng.Due() {
+				d.queue(aprs.MessagePayload(o.To, o.Text, o.ID))
+			}
+		case <-first:
+			d.beacon()
+		case <-beacon.C:
+			d.beacon()
+		case <-hup:
+			d.reload(confPath)
+		}
+	}
+}
+
+func (d *daemon) beacon() {
+	c := d.conf
+	status := c.String("beacon.status", fmt.Sprintf("%s multi-service bot. Send ? for help. Op %s",
+		d.name, strings.ToUpper(c.String("bot.owner", ""))))
+	if c.Has("beacon.lat") && c.Has("beacon.lon") {
+		sym := c.String("beacon.symbol", "/?")
+		if len(sym) != 2 {
+			sym = "/?"
+		}
+		d.queue(aprs.PositionPayload(c.Float("beacon.lat", 0), c.Float("beacon.lon", 0),
+			sym[0], sym[1], c.String("beacon.comment", "OMNI APRS bot"), true))
+	}
+	d.queue(aprs.StatusPayload(status))
+}
+
+// reload re-reads log level and rate settings that are safe to change live.
+func (d *daemon) reload(path string) {
+	conf, err := loadConfig(path, false)
+	if err != nil {
+		d.log.Error("reload failed", "err", err)
+		return
+	}
+	setLogLevel(conf)
+	d.log.Info("config reloaded (log level); restart for other changes")
+}
+
+// receive handles one APRS-IS line.
+func (d *daemon) receive(line string) {
+	p, err := aprs.Parse(line)
+	if err != nil {
+		return
+	}
+	if p.Addressee != d.name && p.Addressee != d.is.Call {
+		return
+	}
+	switch p.Kind {
+	case aprs.KindAck, aprs.KindRej:
+		if d.eng.Ack(p.Src, p.MsgID) {
+			d.log.Debug("acked", "from", p.Src, "id", p.MsgID)
+		}
+	case aprs.KindMessage:
+		d.log.Info("rx", "from", p.Src, "text", p.Text, "id", p.MsgID)
+		if p.ReplyAck != "" {
+			d.eng.Ack(p.Src, p.ReplyAck)
+		}
+		if p.MsgID != "" {
+			d.queue(aprs.AckPayload(p.Src, p.MsgID))
+		}
+		if d.eng.Incoming(p.Src, p.MsgID) {
+			return
+		}
+		if strings.EqualFold(p.Src, d.name) || strings.EqualFold(p.Src, d.is.Call) {
+			return // never talk to ourselves
+		}
+		go func(from, text string) {
+			for _, r := range d.bot.Handle(context.Background(), from, text) {
+				d.SendMessage(from, r)
+			}
+		}(p.Src, p.Text)
+	}
+}

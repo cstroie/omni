@@ -1,0 +1,203 @@
+// Package bot holds the command registry and dispatcher.
+package bot
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/cstroie/aprs/internal/config"
+	"github.com/cstroie/aprs/internal/store"
+)
+
+// Command is one bot command. Run returns reply lines; each line is
+// segmented to APRS message length by the caller.
+type Command interface {
+	Names() []string // first is the canonical name; rest are aliases
+	Help() string    // one line: usage and purpose, fits in one message
+	Run(c *Ctx) ([]string, error)
+}
+
+// Service is a background task (gateway, poller) started with the bot.
+type Service interface {
+	Name() string
+	Start(ctx context.Context, b *Bot) error
+}
+
+// Sender delivers a message to an APRS station.
+type Sender interface {
+	SendMessage(to, text string)
+}
+
+// Ctx is the per-invocation context.
+type Ctx struct {
+	context.Context
+	Bot  *Bot
+	From string   // sender callsign with SSID, upper case
+	Cmd  string   // command word as typed, lower case
+	Args []string // remaining words
+	Text string   // full text after the command word
+}
+
+var (
+	regMu    sync.Mutex
+	commands []Command
+	services []Service
+)
+
+// Register adds a command; plugins call it from init().
+func Register(c Command) {
+	regMu.Lock()
+	commands = append(commands, c)
+	regMu.Unlock()
+}
+
+// RegisterService adds a background service; plugins call it from init().
+func RegisterService(s Service) {
+	regMu.Lock()
+	services = append(services, s)
+	regMu.Unlock()
+}
+
+// Bot dispatches incoming text to commands.
+type Bot struct {
+	Name    string // APRS alias, e.g. OMNI
+	Owner   string // operator callsign
+	Version string
+	Started time.Time
+	Conf    *config.Config
+	Store   *store.Store
+	Log     *slog.Logger
+	Out     Sender
+	Timeout time.Duration
+
+	cmds    map[string]Command
+	order   []string
+	limiter *limiter
+}
+
+// New builds a bot from registered commands, minus those listed in
+// config key bot.disable.
+func New(conf *config.Config, st *store.Store, log *slog.Logger, out Sender, version string) *Bot {
+	b := &Bot{
+		Name:    strings.ToUpper(conf.String("bot.name", "OMNI")),
+		Owner:   strings.ToUpper(conf.String("bot.owner", "")),
+		Version: version,
+		Started: time.Now(),
+		Conf:    conf,
+		Store:   st,
+		Log:     log,
+		Out:     out,
+		Timeout: conf.Duration("bot.timeout", 20*time.Second),
+		cmds:    map[string]Command{},
+		limiter: newLimiter(conf.Int("bot.rate_burst", 5), conf.Duration("bot.rate_every", 12*time.Second)),
+	}
+	disabled := map[string]bool{}
+	for _, d := range conf.List("bot.disable") {
+		disabled[strings.ToLower(d)] = true
+	}
+	regMu.Lock()
+	defer regMu.Unlock()
+	for _, c := range commands {
+		names := c.Names()
+		if len(names) == 0 || disabled[names[0]] {
+			continue
+		}
+		b.order = append(b.order, names[0])
+		for _, n := range names {
+			b.cmds[strings.ToLower(n)] = c
+		}
+	}
+	sort.Strings(b.order)
+	return b
+}
+
+// Services returns registered background services not disabled in config.
+func (b *Bot) Services() []Service {
+	disabled := map[string]bool{}
+	for _, d := range b.Conf.List("bot.disable") {
+		disabled[strings.ToLower(d)] = true
+	}
+	regMu.Lock()
+	defer regMu.Unlock()
+	var out []Service
+	for _, s := range services {
+		if !disabled[s.Name()] {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// Commands returns canonical command names, sorted.
+func (b *Bot) Commands() []string { return append([]string(nil), b.order...) }
+
+// Lookup finds a command by name or alias.
+func (b *Bot) Lookup(name string) (Command, bool) {
+	c, ok := b.cmds[strings.ToLower(name)]
+	return c, ok
+}
+
+// Handle processes one message text from a station and returns replies.
+// A nil result means stay silent.
+func (b *Bot) Handle(ctx context.Context, from, text string) []string {
+	from = strings.ToUpper(from)
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil
+	}
+	switch b.limiter.allow(from, time.Now()) {
+	case limitDrop:
+		return nil
+	case limitWarn:
+		return []string{"Rate limit: slow down, try again in a minute."}
+	}
+	word, rest, _ := strings.Cut(text, " ")
+	word = strings.ToLower(word)
+	rest = strings.TrimSpace(rest)
+	if word == "?" || word == "help" || word == "h" {
+		return b.help(rest)
+	}
+	cmd, ok := b.cmds[word]
+	if !ok {
+		return []string{fmt.Sprintf("Unknown command %q. Send ? for list.", word)}
+	}
+	cctx, cancel := context.WithTimeout(ctx, b.Timeout)
+	defer cancel()
+	c := &Ctx{Context: cctx, Bot: b, From: from, Cmd: word, Args: strings.Fields(rest), Text: rest}
+	lines, err := safeRun(cmd, c)
+	if err != nil {
+		b.Log.Warn("command failed", "cmd", word, "from", from, "err", err)
+		return []string{word + ": error: " + err.Error()}
+	}
+	return lines
+}
+
+func safeRun(cmd Command, c *Ctx) (lines []string, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("internal error")
+			c.Bot.Log.Error("command panic", "cmd", c.Cmd, "panic", r)
+		}
+	}()
+	return cmd.Run(c)
+}
+
+func (b *Bot) help(arg string) []string {
+	if arg != "" {
+		c, ok := b.cmds[strings.ToLower(strings.Fields(arg)[0])]
+		if !ok {
+			return []string{fmt.Sprintf("No command %q. Send ? for list.", arg)}
+		}
+		h := c.Help()
+		if names := c.Names(); len(names) > 1 {
+			h += " (aka " + strings.Join(names[1:], ",") + ")"
+		}
+		return []string{h}
+	}
+	return []string{"Cmds: " + strings.Join(b.order, " ") + ". Send ? <cmd> for help."}
+}
