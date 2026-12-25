@@ -3,13 +3,16 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	neturl "net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -95,6 +98,11 @@ func (c *Client) fetch(ctx context.Context, url string) ([]byte, error) {
 	req.Header.Set("User-Agent", c.UserAgent)
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
+		// Drop the URL from the error: query strings may carry credentials.
+		var ue *neturl.Error
+		if errors.As(err, &ue) {
+			return nil, fmt.Errorf("%s: %w", host(url), ue.Err)
+		}
 		return nil, err
 	}
 	defer resp.Body.Close()
@@ -126,8 +134,28 @@ func (c *Client) GetXML(ctx context.Context, url string, ttl time.Duration, v an
 	if err != nil {
 		return err
 	}
-	if err := xml.Unmarshal(b, v); err != nil {
+	d := xml.NewDecoder(bytes.NewReader(b))
+	d.CharsetReader = charsetReader
+	if err := d.Decode(v); err != nil {
 		return fmt.Errorf("bad XML: %w", err)
 	}
 	return nil
+}
+
+// charsetReader handles the single-byte charsets common in old feeds by
+// mapping each byte to the same code point (exact for ISO-8859-1).
+func charsetReader(label string, in io.Reader) (io.Reader, error) {
+	switch strings.ToLower(label) {
+	case "iso-8859-1", "iso8859-1", "latin1", "latin-1", "windows-1252", "cp1252", "us-ascii", "ascii":
+		b, err := io.ReadAll(in)
+		if err != nil {
+			return nil, err
+		}
+		r := make([]rune, len(b))
+		for i, c := range b {
+			r[i] = rune(c)
+		}
+		return strings.NewReader(string(r)), nil
+	}
+	return nil, fmt.Errorf("unsupported charset %q", label)
 }

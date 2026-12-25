@@ -19,6 +19,7 @@ func init() {
 	bot.Register(sun{})
 	bot.Register(moon{})
 	bot.Register(track{})
+	bot.Register(riseset{})
 }
 
 // Ago formats an age: "45s", "12m", "3h", "5d".
@@ -95,7 +96,7 @@ func (where) Run(c *bot.Ctx) ([]string, error) {
 type dist struct{}
 
 func (dist) Names() []string { return []string{"dist", "distance", "bearing", "qrb"} }
-func (dist) Help() string    { return "dist <call|grid|place> [from <loc>]: distance+bearing" }
+func (dist) Help() string    { return "dist <call/grid/place> [from <loc>]: distance+bearing" }
 func (dist) Run(c *bot.Ctx) ([]string, error) {
 	to, from, _ := strings.Cut(c.Text, " from ")
 	if strings.TrimSpace(to) == "" {
@@ -118,7 +119,7 @@ func (dist) Run(c *bot.Ctx) ([]string, error) {
 type grid struct{}
 
 func (grid) Names() []string { return []string{"grid", "qth", "loc"} }
-func (grid) Help() string    { return "grid [call|grid|place|lat,lon]: Maidenhead locator" }
+func (grid) Help() string    { return "grid [call/grid/place/lat,lon]: Maidenhead locator" }
 func (grid) Run(c *bot.Ctx) ([]string, error) {
 	p, err := c.Bot.Loc.Resolve(c, c.From, c.Text)
 	if err != nil {
@@ -201,4 +202,37 @@ func (track) Run(c *bot.Ctx) ([]string, error) {
 		}
 	}
 	return []string{s + " " + Ago(time.Since(p.Time)) + " ago"}, nil
+}
+
+type riseset struct{}
+
+func (riseset) Names() []string { return []string{"riseset", "rs", "moonrise", "moonset"} }
+func (riseset) Help() string    { return "riseset [loc]: sun and moon rise/set UTC today" }
+func (riseset) Run(c *bot.Ctx) ([]string, error) {
+	p, err := c.Bot.Loc.Resolve(c, c.From, c.Text)
+	if err != nil {
+		return nil, err
+	}
+	g := p.Grid()
+	if p.Source == "grid" {
+		g = p.Name
+	}
+	now := time.Now().UTC()
+	hm := func(t time.Time) string {
+		if t.IsZero() {
+			return "--:--"
+		}
+		return t.Format("15:04")
+	}
+	sr, ss, _, kind := geo.Sun(now, p.Lat, p.Lon)
+	sun := hm(sr) + "-" + hm(ss)
+	switch kind {
+	case geo.SunAlwaysUp:
+		sun = "up all day"
+	case geo.SunAlwaysDown:
+		sun = "down all day"
+	}
+	mr, ms := geo.MoonRiseSet(now, p.Lat, p.Lon)
+	return []string{fmt.Sprintf("RiseSet %s %s UTC: sun %s moon rise %s set %s, %s %d%%", g, now.Format("Jan02"),
+		sun, hm(mr), hm(ms), geo.MoonPhaseName(now), int(math.Round(geo.MoonIllumination(now)*100)))}, nil
 }

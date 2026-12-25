@@ -14,7 +14,7 @@ WXBOT, EMAIL-2, WHO-IS, ANSRVR on APRS.
 
 ## Status
 
-Phases 1-2 done.
+Phases 1-3 done.
 
 - Core: APRS-IS client with reconnect, packet codec (messages, acks,
   reply-acks, third-party; positions uncompressed, compressed, Mic-E;
@@ -35,6 +35,15 @@ Phases 1-2 done.
 | `today`, `tomorrow [loc]` | one-day forecast | Open-Meteo |
 | `metar [ICAO\|loc]`, `taf ...` | airport weather, nearest airport | aviationweather.gov |
 | `track [call]` | speed, course, altitude | heard / aprs.fi |
+| `riseset [loc]` | sun and moon rise/set, phase | computed |
+| `whois <call>` | name, QTH, country, grid, QSL, DMR id | HamQTH, callook.info, RadioID |
+| `prop [band\|vhf]`, `solar` | HF conditions, solar indices | hamqsl.com |
+| `kp` | planetary K now, 3-day max | NOAA SWPC |
+| `pota [band] [mode] [call] [near] [topN]` | POTA spots; `pota alerts`, `pota <park>` | api.pota.app |
+| `sota [band] [mode] [call] [topN]` | SOTA spots; `sota alerts`, `sota <summit>` | api2.sota.org.uk |
+| `dx [band] [mode] [call] [topN]` | DX cluster spots | DXSummit |
+| `quake [loc\|big] [topN]` | recent quakes near you, or M6+ worldwide | USGS |
+| `qcode <QXX>` | Q-code meaning | built in |
 
 Aliases: `whereis`, `whereami`, `bearing`, `moonphase`, `sunrise`, `sunset`.
 Append `imperial`/`imp` or `metric` to any command to choose units
@@ -140,14 +149,11 @@ Ideas merged from qrmbot, MPAD (DF1JSL) and the 9M2PJU-4 bot.
 
 1. ~~Core~~
 2. ~~Positions and location commands~~
-3. Radio info: `whois`/`call` (HamQTH, callook.info, RadioID), `prop [band]`,
-   `solar`, `kp` (hamqsl, NOAA SWPC), `pota`/`sota` spots and `alerts`,
-   `dx` spots, `quake`, `cwop [id|loc]` nearest weather station,
-   `riseset` with moonrise/moonset.
+3. ~~Radio info~~ (`cwop` moved to 5: needs a nearby-station source)
 4. Query language: bare location means `wx` (`paris fr`, `KN25`, `LRBV`),
    date words (`mon`..`sun`, `tonight`, `1d`..`7d`), `topN` results,
    `full` (METAR+TAF).
-5. Nearby: `repeater [2m|70cm] [fm|dmr|c4fm|dstar] [topN]` (HearHam,
+5. Nearby: `cwop [id|loc]` nearest weather station, `repeater [2m|70cm] [fm|dmr|c4fm|dstar] [topN]` (HearHam,
    repeatermap.de), OSM categories `fuel`, `hospital`, `police`, `atm`,
    `pharmacy`... via Overpass API.
 6. Community: `seen`, store-and-forward `msg`, groups `cq`/`join`, bulletins.

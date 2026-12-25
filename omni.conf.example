@@ -7,6 +7,8 @@
 name = OMNI
 # Operator callsign (required; used for station identification).
 owner = N0CALL
+# Public command list URL, shown by "?" when the list is too long.
+#help_url = https://omni.example.org/commands
 # Max message parts per reply (67 chars each).
 max_parts = 3
 # Per-station rate limit: burst messages, then one per rate_every.
@@ -47,6 +49,17 @@ interval = 30m
 #symbol = /?
 #comment = OMNI APRS bot
 #status = OMNI multi-service bot. Send ? for help. Op N0CALL
+
+[hamqth]
+# Optional HamQTH.com account for worldwide callsign lookups (free).
+# Without it, whois uses callook.info (US) and RadioID (DMR users).
+# Better in keys.conf.
+#user = N0CALL
+#password = secret
+
+[quake]
+#minmag = 3
+#radius_km = 1000
 
 [http]
 # Optional web pages, off unless set.

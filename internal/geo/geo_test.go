@@ -109,3 +109,20 @@ func TestMoon(t *testing.T) {
 		t.Error("age", a)
 	}
 }
+
+func TestMoonRiseSet(t *testing.T) {
+	// Brasov, 2024-01-25 (full moon). Reference from PyEphem:
+	// rise 14:40:35Z, set 06:05:21Z.
+	rise, set := MoonRiseSet(time.Date(2024, 1, 25, 0, 0, 0, 0, time.UTC), 45.65, 25.6)
+	if rise.IsZero() || set.IsZero() {
+		t.Fatalf("rise %v set %v", rise, set)
+	}
+	wr := time.Date(2024, 1, 25, 14, 40, 35, 0, time.UTC)
+	ws := time.Date(2024, 1, 25, 6, 5, 21, 0, time.UTC)
+	if d := rise.Sub(wr); d.Abs() > 5*time.Minute {
+		t.Errorf("rise %v", rise)
+	}
+	if d := set.Sub(ws); d.Abs() > 5*time.Minute {
+		t.Errorf("set %v", set)
+	}
+}

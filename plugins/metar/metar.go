@@ -38,9 +38,9 @@ func (m cmd) Names() []string {
 
 func (m cmd) Help() string {
 	if m.taf {
-		return "taf [ICAO|call|grid|place]: TAF of airport or nearest one"
+		return "taf [ICAO/call/grid/place]: TAF of airport or nearest one"
 	}
-	return "metar [ICAO|call|grid|place]: METAR of airport or nearest one"
+	return "metar [ICAO/call/grid/place]: METAR of airport or nearest one"
 }
 
 type report struct {

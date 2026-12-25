@@ -10,7 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cstroie/aprs/internal/aprs"
+	"github.com/cstroie/aprs/internal/bot"
 	"github.com/cstroie/aprs/internal/config"
+	"github.com/cstroie/aprs/internal/msg"
 )
 
 // TestDaemonRoundTrip runs the daemon against a fake APRS-IS server:
@@ -104,4 +107,29 @@ dir = ` + t.TempDir() + `
 	}
 	cancel()
 	<-done
+}
+
+// TestHelpTexts checks every compiled-in command's help is APRS-safe and
+// fits one message part.
+func TestHelpTexts(t *testing.T) {
+	conf := config.New()
+	b := bot.New(conf, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, "t")
+	if len(b.CommandList()) < 10 {
+		t.Fatalf("only %d commands", len(b.CommandList()))
+	}
+	seen := map[string]string{}
+	for _, c := range b.CommandList() {
+		if aprs.Sanitize(c.Help) != c.Help {
+			t.Errorf("%s: help has characters APRS forbids: %q", c.Name, c.Help)
+		}
+		if n := len(c.Help); n > 2*msg.MaxText {
+			t.Errorf("%s: help too long (%d)", c.Name, n)
+		}
+		for _, n := range append([]string{c.Name}, c.Aliases...) {
+			if other, dup := seen[n]; dup {
+				t.Errorf("name %q used by %s and %s", n, other, c.Name)
+			}
+			seen[n] = c.Name
+		}
+	}
 }

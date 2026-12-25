@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -289,5 +290,67 @@ func (b *Bot) help(arg string) []string {
 		}
 		return []string{h}
 	}
-	return []string{"Cmds: " + strings.Join(b.order, " ") + ". Send ? <cmd> for help."}
+	max := b.Conf.Int("bot.max_parts", 3)
+	url := b.Conf.String("bot.help_url", "")
+	tail := "Send ? <cmd> for help."
+	if url != "" {
+		tail = "? <cmd> for help. All: " + url
+	}
+	words := append([]string{"Cmds:"}, b.order...)
+	words = append(words, tail)
+	lines := Pack(words, " ", 67)
+	if len(lines) <= max {
+		return lines
+	}
+	// Too long: keep what fits and end with the tail on the last part.
+	fit := Pack(words[:len(words)-1], " ", 67)
+	out := fit[:max-1]
+	last := Pack(append(strings.Fields(fit[max-1]), "..", tail), " ", 67)
+	if len(last) > 1 {
+		last = []string{tail}
+	}
+	return append(out, last[0])
+}
+
+// Pack joins items into lines of at most width runes separated by sep,
+// never splitting an item (an item longer than width gets its own line).
+func Pack(items []string, sep string, width int) []string {
+	var out []string
+	cur := ""
+	for _, it := range items {
+		switch {
+		case cur == "":
+			cur = it
+		case len([]rune(cur))+len([]rune(sep))+len([]rune(it)) <= width:
+			cur += sep + it
+		default:
+			out = append(out, cur)
+			cur = it
+		}
+	}
+	if cur != "" {
+		out = append(out, cur)
+	}
+	return out
+}
+
+// TopN extracts a "topN" (or "N" 1-20) argument; it returns n (default
+// def, max 10) and the remaining args.
+func TopN(args []string, def int) (int, []string) {
+	var rest []string
+	n := def
+	for _, a := range args {
+		l := strings.ToLower(a)
+		if strings.HasPrefix(l, "top") {
+			if v, err := strconv.Atoi(l[3:]); err == nil && v > 0 {
+				n = v
+				continue
+			}
+		}
+		rest = append(rest, a)
+	}
+	if n > 10 {
+		n = 10
+	}
+	return n, rest
 }

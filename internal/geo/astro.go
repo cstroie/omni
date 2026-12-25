@@ -111,3 +111,52 @@ func NextMoonPhase(t time.Time, target float64) time.Time {
 	}
 	return time.Time{}
 }
+
+// moonRaDec returns the Moon's geocentric right ascension and declination
+// in degrees (low precision, ~0.3 deg).
+func moonRaDec(t time.Time) (ra, dec float64) {
+	d := julian(t) - j2000
+	lm := math.Mod(218.316+13.176396*d, 360)
+	mm := math.Mod(134.963+13.064993*d, 360) * rad
+	dm := math.Mod(297.850+12.190749*d, 360) * rad
+	ms := math.Mod(357.528+0.9856003*d, 360) * rad
+	f := math.Mod(93.272+13.229350*d, 360) * rad
+	lon := (lm + 6.289*math.Sin(mm) - 1.274*math.Sin(mm-2*dm) + 0.658*math.Sin(2*dm) -
+		0.186*math.Sin(ms) + 0.214*math.Sin(2*mm)) * rad
+	lat := (5.128*math.Sin(f) + 0.281*math.Sin(mm+f) - 0.278*math.Sin(f-mm)) * rad
+	eps := 23.439 * rad
+	ra = math.Atan2(math.Sin(lon)*math.Cos(eps)-math.Tan(lat)*math.Sin(eps), math.Cos(lon)) / rad
+	dec = math.Asin(math.Sin(lat)*math.Cos(eps)+math.Cos(lat)*math.Sin(eps)*math.Sin(lon)) / rad
+	return math.Mod(ra+360, 360), dec
+}
+
+// MoonAltitude returns the Moon's geocentric altitude in degrees.
+func MoonAltitude(t time.Time, lat, lon float64) float64 {
+	ra, dec := moonRaDec(t)
+	gmst := math.Mod(280.46061837+360.98564736629*(julian(t)-j2000), 360)
+	h := (gmst + lon - ra) * rad
+	return math.Asin(math.Sin(lat*rad)*math.Sin(dec*rad)+math.Cos(lat*rad)*math.Cos(dec*rad)*math.Cos(h)) / rad
+}
+
+// MoonRiseSet returns moonrise and moonset during the UTC day containing
+// t (zero time if the event does not occur that day). Accuracy is a few
+// minutes.
+func MoonRiseSet(t time.Time, lat, lon float64) (rise, set time.Time) {
+	const h0 = 0.125 // horizon altitude corrected for parallax, refraction, semi-diameter
+	day := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+	step := 10 * time.Minute
+	prev := MoonAltitude(day, lat, lon) - h0
+	for x := day.Add(step); !x.After(day.Add(24 * time.Hour)); x = x.Add(step) {
+		cur := MoonAltitude(x, lat, lon) - h0
+		if (prev < 0) != (cur < 0) {
+			ev := x.Add(-time.Duration(float64(step) * cur / (cur - prev))).Round(time.Minute)
+			if cur > 0 && rise.IsZero() {
+				rise = ev
+			} else if cur < 0 && set.IsZero() {
+				set = ev
+			}
+		}
+		prev = cur
+	}
+	return rise, set
+}

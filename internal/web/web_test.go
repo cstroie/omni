@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -37,5 +38,13 @@ func TestGetCache(t *testing.T) {
 	}
 	if _, err := c.Get(ctx, srv.URL+"/bad", time.Minute); err == nil {
 		t.Error("status")
+	}
+}
+
+func TestErrorHidesURL(t *testing.T) {
+	c := New("ua")
+	_, err := c.Get(context.Background(), "http://127.0.0.1:1/x?p=secret", 0)
+	if err == nil || strings.Contains(err.Error(), "secret") {
+		t.Errorf("error leaks URL: %v", err)
 	}
 }

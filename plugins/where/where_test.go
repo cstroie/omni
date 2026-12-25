@@ -25,6 +25,8 @@ func TestWhere(t *testing.T) {
 		{"grid 45.5,-73.6", "FN35"},
 		{"sun", "Sun KN25tp"},
 		{"moon", "Moon: "},
+		{"riseset", "RiseSet KN25tp"},
+		{"moonrise KN25", " moon rise "},
 		{"where", "home"},
 		{"whereami", "YO6XXX-9 KN25tp"},
 		{"track", "stationary"},

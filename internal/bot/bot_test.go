@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"strings"
@@ -91,5 +92,45 @@ func TestLimiter(t *testing.T) {
 	}
 	if l.allow("A", now.Add(10*time.Second)) != limitOK {
 		t.Error("refill")
+	}
+}
+
+func TestPack(t *testing.T) {
+	got := Pack([]string{"aaaa", "bbbb", "cccc"}, " | ", 11)
+	if len(got) != 2 || got[0] != "aaaa | bbbb" || got[1] != "cccc" {
+		t.Errorf("%q", got)
+	}
+	n, rest := TopN([]string{"top3", "20m"}, 5)
+	if n != 3 || len(rest) != 1 || rest[0] != "20m" {
+		t.Error(n, rest)
+	}
+	if n, _ := TopN([]string{"top99"}, 5); n != 10 {
+		t.Error(n)
+	}
+}
+
+type named string
+
+func (n named) Names() []string            { return []string{string(n)} }
+func (n named) Help() string               { return string(n) }
+func (n named) Run(*Ctx) ([]string, error) { return nil, nil }
+
+func TestHelpOverflow(t *testing.T) {
+	commands = nil
+	for i := 0; i < 60; i++ {
+		Register(named(fmt.Sprintf("command%02d", i)))
+	}
+	c := config.New()
+	c.Set("bot.help_url", "https://omni.example/commands")
+	c.Set("bot.rate_burst", "100")
+	b := New(c, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, "t")
+	r := b.Handle(context.Background(), "A", "?")
+	if len(r) != 3 || !strings.HasSuffix(r[2], "All: https://omni.example/commands") {
+		t.Errorf("%q", r)
+	}
+	for _, l := range r {
+		if len(l) > 67 {
+			t.Errorf("part too long: %d", len(l))
+		}
 	}
 }

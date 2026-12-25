@@ -74,7 +74,7 @@ func r0(f float64) int { return int(math.Round(f)) }
 type current struct{}
 
 func (current) Names() []string { return []string{"wx", "weather"} }
-func (current) Help() string    { return "wx [call|grid|place]: current weather (default your position)" }
+func (current) Help() string    { return "wx [call/grid/place]: current weather (default your position)" }
 func (current) Run(c *bot.Ctx) ([]string, error) {
 	p, err := c.Bot.Loc.Resolve(c, c.From, c.Text)
 	if err != nil {
@@ -116,7 +116,7 @@ func (current) Run(c *bot.Ctx) ([]string, error) {
 type forecast struct{}
 
 func (forecast) Names() []string { return []string{"wxf", "forecast", "fc"} }
-func (forecast) Help() string    { return "wxf [call|grid|place]: 3-day forecast" }
+func (forecast) Help() string    { return "wxf [call/grid/place]: 3-day forecast" }
 func (forecast) Run(c *bot.Ctx) ([]string, error) {
 	name, days, err := daily(c)
 	if err != nil {
@@ -134,7 +134,7 @@ func (d oneDay) Names() []string {
 	return []string{"tomorrow", "tmrw"}
 }
 func (d oneDay) Help() string {
-	return d.Names()[0] + " [call|grid|place]: forecast for " + d.Names()[0]
+	return d.Names()[0] + " [call/grid/place]: forecast for " + d.Names()[0]
 }
 func (d oneDay) Run(c *bot.Ctx) ([]string, error) {
 	name, days, err := daily(c)
