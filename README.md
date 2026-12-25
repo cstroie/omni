@@ -215,4 +215,6 @@ Ideas merged from qrmbot, MPAD (DF1JSL) and the 9M2PJU-4 bot.
 - Bot transmits only to APRS-IS; IGates deliver replies to RF stations.
 - Gateways will be limited to registered users. No encryption on air.
 
+Open items: [TODO.md](TODO.md).
+
 License: MIT, see [LICENSE](LICENSE).
