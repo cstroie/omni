@@ -31,7 +31,8 @@ func TestSpace(t *testing.T) {
 				"downlink_low":437800000,"mode":"FM","norad_cat_id":25544,"status":"active"},
 				{"description":"APRS","alive":true,"type":"Transceiver","uplink_low":145825000,"downlink_low":145825000,
 				"mode":"AFSK","norad_cat_id":25544,"status":"active"},
-				{"description":"old","alive":false,"downlink_low":143625000,"norad_cat_id":25544}]`)
+				{"description":"old","alive":false,"downlink_low":143625000,"norad_cat_id":25544},
+				{"description":"not ham","alive":true,"downlink_low":130167000,"mode":"FMN","norad_cat_id":25544,"status":"active"}]`)
 		case "/sh/sondes":
 			fmt.Fprintf(w, `{"S1234567":{"serial":"S1234567","datetime":"%s","lat":45.9,"lon":25.9,"alt":21500,"vel_v":5.2,"frequency":403.5},
 				"T7654321":{"datetime":"%s","lat":44.0,"lon":26.0,"alt":3000,"vel_v":-12}}`,
@@ -68,7 +69,7 @@ func TestSpace(t *testing.T) {
 	if got := bottest.Ask(b, "YO6XXX-9", "satpass nosuch"); !strings.Contains(got, `unknown satellite "nosuch"`) {
 		t.Error(got)
 	}
-	if got := bottest.Ask(b, "YO6XXX-9", "satfreq iss"); got != "ISS: up 145.99 dn 437.8 FM; up 145.825 dn 145.825 AFSK" {
+	if got := bottest.Ask(b, "YO6XXX-9", "satfreq iss"); got != "ISS: up 145.99 dn 437.8 FM | up 145.825 dn 145.825 AFSK" {
 		t.Error(got)
 	}
 	if got := bottest.Ask(b, "YO6XXX-9", "sonde"); got != "S1234567 21500m +5m/s 403.50MHz KN25wv 36km NE 2m ago | Landing 13:42Z KN36ea 73km ENE" {

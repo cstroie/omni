@@ -385,6 +385,11 @@ func (freqCmd) Run(c *bot.Ctx) ([]string, error) {
 		if !x.Alive || (x.Status != "" && x.Status != "active") || x.DownLow == nil {
 			continue
 		}
+		// Amateur frequencies only: SatNOGS also lists telemetry, voice and
+		// data links outside the ham bands, which nobody here can use.
+		if !hamBand(*x.DownLow) || (x.UpLow != nil && !hamBand(*x.UpLow)) {
+			continue
+		}
 		s := ""
 		if x.UpLow != nil {
 			s = "up " + mhz(*x.UpLow, x.UpHigh) + " "
@@ -401,8 +406,29 @@ func (freqCmd) Run(c *bot.Ctx) ([]string, error) {
 	if len(items) == 0 {
 		return []string{short(t) + ": no active transmitters listed"}, nil
 	}
+	// One transmitter (up/down pair) per message: a pair is never split
+	// across messages, and each one reads on its own.
 	items[0] = short(t) + ": " + items[0]
-	return bot.Pack(items, "; ", 67), nil
+	return items, nil
+}
+
+// hamBands are amateur band edges in MHz (widest of the three ITU
+// regions) from 15 m up, where amateur satellites work.
+var hamBands = [][2]float64{
+	{21, 21.45}, {28, 29.7}, {50, 54}, {144, 148}, {222, 225}, {420, 450}, {902, 928},
+	{1240, 1300}, {2300, 2450}, {3300, 3500}, {5650, 5925}, {10000, 10500},
+	{24000, 24250}, {47000, 47200}, {76000, 81000},
+}
+
+// hamBand reports whether hz is in an amateur band.
+func hamBand(hz float64) bool {
+	f := hz / 1e6
+	for _, b := range hamBands {
+		if f >= b[0] && f <= b[1] {
+			return true
+		}
+	}
+	return false
 }
 
 func mhz(lo float64, hi *float64) string {
