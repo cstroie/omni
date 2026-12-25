@@ -114,7 +114,8 @@ upstream table shows failures.
 - [x] SIGHUP applies config changes live (limits, admins, disabled and
       `[exec.*]` commands, API keys, gateways, beacon); keys read only at
       startup keep their old value and the log names them (INSTALL.md).
-      Not yet tried on the live instance.
+      Tried live 2026-12-25: SIGHUP applied `bot.admins`, reported
+      `http.listen` as needing a restart, APRS-IS link stayed up.
 - [x] A METAR longer than one message is cut before the temperature
       group (`... BKN200` / `02/M03 Q1018`), not at a random word.
 - [x] `satfreq` pages: one transmitter per message, the last one says how
