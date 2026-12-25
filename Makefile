@@ -41,7 +41,13 @@ install: build
 	install -Dm755 $(BIN) $(DESTDIR)$(PREFIX)/bin/$(BIN)
 	install -d -m750 $(DESTDIR)/etc/omni
 	[ -e $(DESTDIR)/etc/omni/omni.conf ] || install -m640 omni.conf.example $(DESTDIR)/etc/omni/omni.conf
-	@id omni >/dev/null 2>&1 || echo "create the service user: useradd -r -s /sbin/nologin omni  (Alpine: adduser -S -D -H omni)"
+	@# The service runs as omni: it must be able to enter /etc/omni and read omni.conf.
+	@if id omni >/dev/null 2>&1; then \
+		chgrp omni $(DESTDIR)/etc/omni $(DESTDIR)/etc/omni/omni.conf; \
+	else \
+		echo "create the service user: useradd -r -s /sbin/nologin omni  (Alpine: adduser -S -D -H omni)"; \
+		echo "then: chgrp omni $(DESTDIR)/etc/omni $(DESTDIR)/etc/omni/omni.conf"; \
+	fi
 
 install-systemd:
 	install -Dm644 init/omni.service $(DESTDIR)/etc/systemd/system/omni.service
