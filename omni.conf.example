@@ -81,6 +81,51 @@ interval = 30m
 #repeat = 3
 #every = 20m
 
+[gateway]
+# Stations allowed to use mail/tg/dapnet/sms (base calls, any SSID).
+#allow = YO6ABC, YO6DEF
+#daily = 20
+#reply_window = 168h
+
+[smtp]
+#host = smtp.example.org
+#port = 587
+# starttls (587), tls (465) or none (local relay only)
+#tls = starttls
+#user = omni@example.org
+# password in keys.conf
+#from = omni@example.org
+#reply = omni+{call}@example.org
+
+[mail]
+# Maildir for replies (fetchmail, or MTA pipe to "omni mail-in DIR").
+#maildir = /var/lib/omni/Maildir
+#poll = 30s
+
+[telegram]
+# token in keys.conf
+
+[dapnet]
+# user and password in keys.conf
+#tx_groups = all
+
+[sms]
+#url = https://api.provider.example/send
+#method = POST
+#content_type = application/json
+#body = {"to":"{to}","text":"{text}","from":"{from}"}
+#from = OMNI
+# header in keys.conf, e.g. header = Authorization: Bearer xxx
+#allow_numbers = false
+
+# External programs as commands, no shell. Env: OMNI_FROM, OMNI_LAT, OMNI_LON.
+#[exec.fortune]
+#cmd = /usr/games/fortune -s
+#help = fortune: a short fortune
+#aliases = fort
+#timeout = 10s
+#args = true
+
 [repeater]
 # Downloaded every 24 h into store.dir/repeaters.json. Empty disables a source.
 #hearham_url = https://hearham.com/api/repeaters/v1

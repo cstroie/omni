@@ -57,3 +57,11 @@ func TestParseErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestSections(t *testing.T) {
+	c := New()
+	c.Parse(strings.NewReader("[exec.wx]\ncmd = a\nhelp = b\n[exec.dx]\ncmd = c\n[execx]\nk = v\n"))
+	if s := c.Sections("exec"); len(s) != 2 || s[0] != "dx" || s[1] != "wx" {
+		t.Error(s)
+	}
+}

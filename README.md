@@ -7,14 +7,14 @@ gateways and more. Send `?` to `OMNI` for the command list.
 Inspired by [qrmbot](https://github.com/molo1134/qrmbot) (IRC) and by
 WXBOT, EMAIL-2, WHO-IS, ANSRVR on APRS.
 
-- Go, single static binary (~3.5 MB), stdlib only, `CGO_ENABLED=0`.
+- Go, single static binary (~11 MB, mostly net/http and TLS), stdlib only, `CGO_ENABLED=0`.
 - Runs as a service under systemd or OpenRC; Linux amd64/arm/arm64/mips.
 - Modular: one package per command group, compiled in by import,
   disabled at runtime by config.
 
 ## Status
 
-Phases 1-6 done.
+Phases 1-7 done.
 
 - Core: APRS-IS client with reconnect, packet codec (messages, acks,
   reply-acks, third-party; positions uncompressed, compressed, Mic-E;
@@ -52,6 +52,13 @@ Phases 1-6 done.
 | `join`/`leave <group>`, `groups [group]` | groups (2-9 letters/digits) | built in |
 | `cq <group> <text>` | message all members of a group | built in |
 | `bln [0-9] <text>` | APRS bulletin, repeated 3x every 20 min (admins) | built in |
+| `alias [name [addr]]` | personal address book: email, `tg:@user`, `sms:+num`, `dapnet:call` | gateways |
+| `mail <alias\|addr> <text>` | email; replies come back to the station | SMTP out, Maildir in |
+| `posmsg <alias\|addr> [text]` | email your position with map links | SMTP |
+| `tg <alias\|@user> <text>` | Telegram message; replies come back | Telegram Bot API |
+| `dapnet`/`dapnethp <call> <text>` | page a DAPNET pager (high priority) | hampager.de |
+| `sms <alias> <text>` | SMS through a configurable HTTP provider | any HTTP API |
+| `[exec.NAME]` in config | any external program as a command | local |
 
 Aliases: `whereis`, `whereami`, `bearing`, `moonphase`, `sunrise`, `sunset`.
 Append `imperial`/`imp` or `metric` to any command to choose units
@@ -107,6 +114,30 @@ rc-service omni reload
 ```
 
 Edit `/etc/omni/omni.conf` first: `bot.owner` (your callsign) is required.
+
+## Gateways
+
+APRS-IS source callsigns are not authenticated: anyone can send as any
+call. So the gateways serve only calls in `gateway.allow` (plus the owner
+and `bot.admins`), with a daily quota (`gateway.daily`, 20). Each outgoing
+message says it came from a station via APRS, unverified. Replies reach a
+station only from an address or chat it wrote to in the last 7 days.
+
+- **Email out:** any SMTP server (`[smtp]`). Use STARTTLS or TLS, and
+  put the password in keys.conf.
+- **Email in:** set `smtp.reply = omni+{call}@your.domain` so replies
+  carry the callsign. Deliver that address to the Maildir in
+  `mail.maildir`. You can use fetchmail/getmail, or an MTA alias that
+  pipes to `omni mail-in /var/lib/omni/Maildir`.
+- **Telegram:** create a bot with @BotFather and put `telegram.token` in
+  keys.conf. Recipients send `/start` to the bot once; stations then
+  reach them as `tg @username`. A reply in the chat goes back to the
+  station.
+- **DAPNET:** `dapnet.user` and `dapnet.password` in keys.conf.
+- **SMS:** `[sms]` url, method, body template and header. The `{to}`,
+  `{text}` and `{from}` placeholders are escaped for URL, form or JSON.
+  Numbers must be in the sender's address book unless
+  `sms.allow_numbers`.
 
 ## Web pages
 
@@ -167,9 +198,7 @@ Ideas merged from qrmbot, MPAD (DF1JSL) and the 9M2PJU-4 bot.
 4. ~~Query language~~
 5. ~~Nearby~~
 6. ~~Community~~
-7. Gateways (registered users): email `mail` + replies (SMTP out, Maildir /
-   `omni mail-in` in), `posmsg <email>` position report, Telegram,
-   DAPNET `dapnet`/`dapnethp`, SMS; `exec` adapter for external scripts.
+7. ~~Gateways~~ (inbound SMS needs provider webhooks: later)
 8. Space: `satpass`/`vispass <sat> [topN]` (CelesTrak TLE, SGP4), `satfreq`
    (JE9PEL list), `sonde <id>` landing prediction (aprs.fi + Tawhiri).
 9. Extras: `m8b`, localisation (`lang xx`), registered tocall, packaging.

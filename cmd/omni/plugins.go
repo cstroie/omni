@@ -7,6 +7,7 @@ import (
 	_ "github.com/cstroie/aprs/plugins/community"
 	_ "github.com/cstroie/aprs/plugins/core"
 	_ "github.com/cstroie/aprs/plugins/cwop"
+	_ "github.com/cstroie/aprs/plugins/exec"
 	_ "github.com/cstroie/aprs/plugins/metar"
 	_ "github.com/cstroie/aprs/plugins/osm"
 	_ "github.com/cstroie/aprs/plugins/prop"

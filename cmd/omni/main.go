@@ -16,6 +16,7 @@ import (
 	"github.com/cstroie/aprs/internal/bot"
 	"github.com/cstroie/aprs/internal/config"
 	"github.com/cstroie/aprs/internal/store"
+	"github.com/cstroie/aprs/plugins/gateway"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -27,7 +28,7 @@ func main() {
 	as := flag.String("as", "N0CALL", "console: sender callsign")
 	showVer := flag.Bool("version", false, "print version and exit")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: omni [-c conf] [-console [-as CALL]]\n       omni passcode CALL\n\n")
+		fmt.Fprintf(os.Stderr, "usage: omni [-c conf] [-console [-as CALL]]\n       omni passcode CALL\n       omni mail-in MAILDIR < message\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -38,6 +39,14 @@ func main() {
 	}
 	if flag.NArg() == 2 && flag.Arg(0) == "passcode" {
 		fmt.Println(aprs.Passcode(flag.Arg(1)))
+		return
+	}
+	if flag.NArg() == 2 && flag.Arg(0) == "mail-in" {
+		// MTA pipe: "omni-gw: |/usr/local/bin/omni mail-in /var/lib/omni/Maildir"
+		if err := gateway.MailIn(flag.Arg(1), os.Stdin); err != nil {
+			fmt.Fprintln(os.Stderr, "omni mail-in:", err)
+			os.Exit(75) // EX_TEMPFAIL: the MTA retries
+		}
 		return
 	}
 	if flag.NArg() > 0 {

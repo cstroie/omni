@@ -142,6 +142,19 @@ func Register(c Command) {
 	regMu.Unlock()
 }
 
+// Factory builds commands from configuration (e.g. [exec.*] sections).
+type Factory func(conf *config.Config, log *slog.Logger) []Command
+
+var factories []Factory
+
+// RegisterFactory adds a command factory; plugins call it from init().
+// Factory commands never replace compiled-in command names.
+func RegisterFactory(f Factory) {
+	regMu.Lock()
+	factories = append(factories, f)
+	regMu.Unlock()
+}
+
 // RegisterService adds a background service; plugins call it from init().
 func RegisterService(s Service) {
 	regMu.Lock()
@@ -216,6 +229,24 @@ func New(conf *config.Config, st *store.Store, log *slog.Logger, out Sender, ver
 		b.order = append(b.order, names[0])
 		for _, n := range names {
 			b.cmds[strings.ToLower(n)] = c
+		}
+	}
+	for _, f := range factories {
+		for _, c := range f(conf, log) {
+			names := c.Names()
+			if len(names) == 0 || disabled[names[0]] {
+				continue
+			}
+			if _, dup := b.cmds[strings.ToLower(names[0])]; dup {
+				log.Warn("configured command name already taken", "cmd", names[0])
+				continue
+			}
+			b.order = append(b.order, names[0])
+			for _, n := range names {
+				if _, dup := b.cmds[strings.ToLower(n)]; !dup {
+					b.cmds[strings.ToLower(n)] = c
+				}
+			}
 		}
 	}
 	sort.Strings(b.order)

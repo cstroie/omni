@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -156,5 +157,27 @@ func (c *Config) List(key string) []string {
 			out = append(out, s)
 		}
 	}
+	return out
+}
+
+// Sections returns the names of sections under prefix, sorted: with
+// [exec.wx] and [exec.dx], Sections("exec") is ["dx", "wx"].
+func (c *Config) Sections(prefix string) []string {
+	p := strings.ToLower(prefix) + "."
+	seen := map[string]bool{}
+	var out []string
+	for k := range c.vals {
+		if !strings.HasPrefix(k, p) {
+			continue
+		}
+		rest := k[len(p):]
+		i := strings.LastIndexByte(rest, '.')
+		if i <= 0 || seen[rest[:i]] {
+			continue
+		}
+		seen[rest[:i]] = true
+		out = append(out, rest[:i])
+	}
+	sort.Strings(out)
 	return out
 }
