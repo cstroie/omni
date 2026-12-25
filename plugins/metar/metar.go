@@ -61,6 +61,15 @@ func (r report) text() string {
 	return r.Raw
 }
 
+// MaxParts gives taf its own limit (taf.max_parts, default 4): a TAF
+// has more change groups than fit in three messages.
+func (m cmd) MaxParts(b *bot.Bot, def int) int {
+	if m.taf {
+		return b.Conf.Int("taf.max_parts", 4)
+	}
+	return def
+}
+
 func (m cmd) Run(c *bot.Ctx) ([]string, error) {
 	n, args := bot.TopN(c.Args, 1)
 	full := false

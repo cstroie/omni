@@ -162,8 +162,11 @@ func (d *daemon) SendRaw(payload string) { d.queue(payload) }
 // SendMessage implements bot.Sender: segment, assign ids, track for retry.
 func (d *daemon) SendMessage(to, text string) { d.reply(to, []string{text}) }
 
-func (d *daemon) reply(to string, lines []string) {
-	for _, part := range split(lines, d.maxParts) {
+func (d *daemon) reply(to string, lines []string) { d.replyN(to, lines, d.maxParts) }
+
+// replyN sends lines in at most max message parts.
+func (d *daemon) replyN(to string, lines []string, max int) {
+	for _, part := range split(lines, max) {
 		id := d.eng.NextID()
 		d.eng.Track(to, part, id)
 		mMsgTx.Inc()
@@ -270,7 +273,7 @@ func (d *daemon) receive(line string) {
 		d.track.Touch(p.Src)
 		d.bot.Heard(p.Src)
 		go func(from, text string) {
-			d.reply(from, d.bot.Handle(context.Background(), from, text))
+			d.replyN(from, d.bot.Handle(context.Background(), from, text), d.bot.MaxParts(text))
 		}(p.Src, p.Text)
 	}
 }

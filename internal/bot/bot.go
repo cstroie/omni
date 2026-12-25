@@ -37,6 +37,23 @@ type Service interface {
 // only download or tidy local data, never send or consume anything.
 type Offline interface{ Offline() }
 
+// PartsLimiter is implemented by commands whose replies may use a
+// different number of messages than bot.max_parts (def).
+type PartsLimiter interface{ MaxParts(b *Bot, def int) int }
+
+// MaxParts is the message limit for the reply to text: bot.max_parts,
+// unless its command sets its own.
+func (b *Bot) MaxParts(text string) int {
+	def := b.Conf.Int("bot.max_parts", 3)
+	word, _, _ := strings.Cut(strings.TrimSpace(text), " ")
+	if c, ok := b.cmds[strings.ToLower(word)]; ok {
+		if l, ok := c.(PartsLimiter); ok {
+			return l.MaxParts(b, def)
+		}
+	}
+	return def
+}
+
 // RawArgs is implemented by commands whose arguments may end in
 // "imperial" or "metric" as data, not as a units suffix.
 type RawArgs interface{ RawArgs() }

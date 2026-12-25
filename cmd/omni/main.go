@@ -162,6 +162,9 @@ func runConsole(conf *config.Config, log *slog.Logger, as string) int {
 			return 0
 		}
 		text := aprs.Sanitize(sc.Text())
-		out.reply(as, b.Handle(context.Background(), as, text))
+		lines := b.Handle(context.Background(), as, text)
+		for _, p := range split(lines, b.MaxParts(text)) {
+			fmt.Printf("  -> %s: %s\n", as, p)
+		}
 	}
 }

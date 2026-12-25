@@ -46,3 +46,16 @@ func TestMetar(t *testing.T) {
 		t.Error("IsICAO")
 	}
 }
+
+func TestTafMaxParts(t *testing.T) {
+	b := bottest.New(t, "[bot]\nmax_parts = 3", http.NotFoundHandler())
+	for q, want := range map[string]int{"taf LROP": 4, "TAF": 4, "metar LROP": 3, "metar LROP full": 3, "ping": 3, "nosuch": 3} {
+		if got := b.MaxParts(q); got != want {
+			t.Errorf("MaxParts(%q) = %d, want %d", q, got, want)
+		}
+	}
+	b = bottest.New(t, "[taf]\nmax_parts = 5", http.NotFoundHandler())
+	if got := b.MaxParts("taf"); got != 5 {
+		t.Errorf("taf.max_parts = 5: got %d", got)
+	}
+}

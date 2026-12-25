@@ -135,6 +135,10 @@ interval = 30m
 #min_el = 10
 #vis_min_el = 20
 
+[taf]
+# Messages per TAF reply (more change groups than fit in bot.max_parts).
+#max_parts = 4
+
 [sonde]
 #url = https://api.v2.sondehub.org
 #radius_km = 300
