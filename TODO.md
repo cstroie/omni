@@ -1,17 +1,23 @@
 # TODO
 
-## Local instance (next session, on the operator's machine)
+## Local instance (on the operator's machine)
 
 The cloud session that built OMNI could not reach APRS-IS or any of the
 upstream APIs. These steps need a real network and the operator's machine.
 
+Status 2026-12-25: OMNI runs live on APRS-IS as `OMNI` from a local,
+gitignored config (`local/omni.conf`, `local/keys.conf`, state in
+`local/state/`), started by hand with `./omni -c local/omni.conf`, not
+yet as a service. Beacon: Tirgoviste, KN24rw.
+
 1. Repository housekeeping
-   - [ ] Delete the leftover remote branch: `git push origin --delete claude/magical-wright-oyvxz3`
-   - [ ] Point the clone at the new name: `git remote set-url origin https://github.com/cstroie/omni.git`
+   - [x] Delete the leftover remote branch (done; `main` is the default)
+   - [x] Point the clone at the new name (`git@github.com:cstroie/omni.git`)
 2. Build and offline check
-   - [ ] `make` (vet, test, build), then `./omni -console -as YO3JAZ-9`
-   - [ ] Run every command in the console; `set home <grid>` first, since the
-         console hears no positions
+   - [x] `make` (vet, test, build), then `./omni -console -as YO3JAZ-9`
+   - [x] Run every command in the console; `set home <grid>` first, since the
+         console hears no positions. The console now starts the data
+         services (repeaters, satellites), so `rpt`/`satpass`/`satfreq` work.
 3. Install as a service
    - [ ] Create the user: `useradd -r -s /sbin/nologin omni` (Alpine: `adduser -S -D -H omni`)
    - [ ] `sudo make install`, then `install-systemd` or `install-openrc`
@@ -23,11 +29,14 @@ upstream APIs. These steps need a real network and the operator's machine.
    - [ ] Start and check logs (`journalctl -u omni -f` or `/var/log/omni/omni.log`),
          SIGHUP reload, clean stop
 4. Live APRS-IS test (from APRSdroid or aprs.fi, sending to OMNI)
-   - [ ] Login is `verified`; `#filter` shows `g/OMNI b/...`
-   - [ ] `ping`, `?`, `? 2`: ack received, reply arrives, retries stop on ack
-   - [ ] Reply-ack (`{MM}AA`) and plain `ackMM` both handled by the client
-   - [ ] Long reply is segmented in at most 3 parts; duplicate is not answered twice
-   - [ ] Beacon/status appears on aprs.fi under the bot's login call
+   - [x] Login is `verified`; `#filter` shows `g/OMNI b/...` (`g/OMNI b/YO3JAZ-7`)
+   - [x] `ping`, `?`: ack received, reply arrives, client acks every part
+   - [ ] `? 2`; a lost ack, to see the bot retry and stop on the late ack
+   - [x] Plain `ackMM` handled (APRSdroid)
+   - [ ] Reply-ack (`{MM}AA`): no client tested uses it yet
+   - [x] Long reply is segmented in at most 3 parts (`taf`: 4), on whole items
+   - [ ] Duplicate (same id sent twice) is not answered twice
+   - [x] Beacon/status appears on aprs.fi under the bot's login call
 5. Upstream APIs: run each command once against the real service and fix
    any field names (list below). The private status page (`/`) shows
    errors per upstream host; `-console` with `log.level = debug` helps.
@@ -37,14 +46,16 @@ upstream APIs. These steps need a real network and the operator's machine.
          Maildir (fetchmail, or MTA pipe to `omni mail-in`); reply arrives on APRS
    - [ ] Telegram bot via @BotFather, token in keys.conf; `/start`, `tg`, reply
    - [ ] DAPNET credentials; `dapnet` to your own pager call
-7. Data downloads: after start, check `store.dir` holds `repeaters.json`,
-   `tle.txt`, `satnogs.json`; then `rpt`, `satpass iss`, `satfreq iss`
-8. Commit fixes to `main`, update this file.
+7. [x] Data downloads: `store.dir` holds `repeaters.json` (21032),
+   `tle.txt` (176), `satnogs.json` (2742); `rpt`, `satpass iss`,
+   `satfreq iss` answer
+8. [x] Commit fixes to `main`, update this file.
 
 ## Before going on air
 
-- [ ] Live test on real APRS-IS (`rotate.aprs2.net:14580`) from APRSdroid or
-      aprs.fi: login, `#filter` update, ack, reply, retries, segmentation.
+- [x] Live test on real APRS-IS (`rotate.aprs2.net:14580`) from APRSdroid:
+      login, `#filter` update, ack, reply, segmentation. Retries not seen
+      yet (every part was acked first time).
 - [ ] Confirm the reply-ack format (`{MM}AA`, and plain `ackMM`) with real
       clients.
 - [ ] Register a tocall: open a pull request to hessu/aprs-deviceid.
@@ -58,17 +69,27 @@ The field names below were written from memory and tested only against
 mocked responses. Check each against the real service; the status page's
 upstream table shows failures.
 
-- [ ] aviationweather.gov: METAR/TAF JSON (`icaoId`, `rawOb`, `rawTAF`, `lat`, `lon`)
-- [ ] NOAA SWPC: Kp products (both array and object layouts are handled)
-- [ ] POTA (`api.pota.app`): spots, activations, park lookup
-- [ ] SOTA (`api2.sota.org.uk`): spots, alerts, summit lookup; the host may have moved
-- [ ] DXSummit: spot fields (`de_call`, `dx_call`, `frequency`, `time`, `info`)
-- [ ] HearHam and repeatermap.de: repeater fields
-- [ ] Overpass API: `out center` output
-- [ ] findu.com `wxnear.cgi` (often down) and aprs.fi `what=wx`
-- [ ] SatNOGS DB transmitters and CelesTrak TLE groups
-- [ ] SondeHub: `/sondes` and `/predictions` (fields and `data` trajectory)
-- [ ] HamQTH, callook.info, RadioID
+- [x] aviationweather.gov: METAR/TAF JSON (`icaoId`, `rawOb`, `rawTAF`, `lat`, `lon`)
+- [x] NOAA SWPC: Kp products
+- [x] hamqsl.com (`prop`, `solar`), Open-Meteo (`wx`), USGS (`quake`)
+- [x] POTA (`api.pota.app`): spots, activations, park lookup
+- [ ] SOTA: alerts and summit lookup work; `/spots/N/all` now returns a
+      `DEPRECATED` placeholder. SOTA's API terms (api-db2.sota.org.uk/docs)
+      bar AI-written clients without prior approval and ask developers to
+      join their API-consumers group, so the new endpoint was not looked
+      up. Disabled on the local instance (`bot.disable = sota`). Operator
+      to ask SOTA for approval, or remove the command.
+- [x] DXSummit: spot fields
+- [x] HearHam: repeater fields (some upstream records are garbled,
+      e.g. "Judeoul" for "Judetul"); repeatermap.de not checked separately
+- [ ] Overpass API: `out center` output (502 and timeouts during the test)
+- [ ] findu.com `wxnear.cgi` and aprs.fi `what=wx`: `cwop` answered "no
+      weather station found near KN24rw"; not yet confirmed as correct
+- [x] SatNOGS DB transmitters and CelesTrak TLE groups
+- [ ] SondeHub: `/sondes` and `/predictions` (none within 300 km during the
+      test, so parsing is unconfirmed)
+- [x] HamQTH (API v2 with an API key; the user/password login is removed),
+      callook.info (tried first for US calls), RadioID
 - [ ] Telegram Bot API, DAPNET (`hampager.de/api/calls`), the chosen SMS provider
 
 ## Features not yet built
@@ -86,6 +107,10 @@ upstream table shows failures.
       needs a restart, which drops the APRS-IS link. Apply safe changes
       live (rate limits, units, gateway lists, disabled commands, beacon,
       API keys) and say in the log which ones still need a restart.
+- [ ] A METAR with a distance prefix and no trend can exceed one message
+      (`86km N: LRBV ... Q1018`, 71 chars); it wraps at a word.
+- [ ] `satfreq` shows the first 3 transmitters (ISS has about 15 in the
+      amateur bands).
 - [ ] `sms.header` is a comma-separated list, so header values cannot
       contain commas.
 - [ ] APRS-IS source calls are unauthenticated: admin and gateway access
