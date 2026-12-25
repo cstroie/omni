@@ -14,7 +14,7 @@ WXBOT, EMAIL-2, WHO-IS, ANSRVR on APRS.
 
 ## Status
 
-Phases 1-3 done.
+Phases 1-4 done.
 
 - Core: APRS-IS client with reconnect, packet codec (messages, acks,
   reply-acks, third-party; positions uncompressed, compressed, Mic-E;
@@ -52,6 +52,12 @@ is ignored for a while. Messages without an id are de-duplicated by text.
 
 `loc` is a callsign, grid (`KN25tp`), `lat,lon`, or place name with
 optional country code (`paris fr`). Empty means your own position.
+
+Shortcuts: a bare location is a weather request (`KN25`, `paris fr`,
+`45.6,25.6`), a bare ICAO code is a METAR (`LRBV`), and a bare date word
+is a forecast for your position (`friday`). Date words work with `wx`,
+`sun`, `riseset`, `moon`: `today`, `tomorrow`, `tonight`, `mon`..`sun`,
+`1d`..`7d`. `metar full` adds the TAF; `topN` returns several results.
 
 ## Build
 
@@ -150,9 +156,7 @@ Ideas merged from qrmbot, MPAD (DF1JSL) and the 9M2PJU-4 bot.
 1. ~~Core~~
 2. ~~Positions and location commands~~
 3. ~~Radio info~~ (`cwop` moved to 5: needs a nearby-station source)
-4. Query language: bare location means `wx` (`paris fr`, `KN25`, `LRBV`),
-   date words (`mon`..`sun`, `tonight`, `1d`..`7d`), `topN` results,
-   `full` (METAR+TAF).
+4. ~~Query language~~
 5. Nearby: `cwop [id|loc]` nearest weather station, `repeater [2m|70cm] [fm|dmr|c4fm|dstar] [topN]` (HearHam,
    repeatermap.de), OSM categories `fuel`, `hospital`, `police`, `atm`,
    `pharmacy`... via Overpass API.

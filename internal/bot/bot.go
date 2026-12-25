@@ -59,10 +59,27 @@ var (
 )
 
 var (
-	regMu    sync.Mutex
-	commands []Command
-	services []Service
+	regMu     sync.Mutex
+	commands  []Command
+	services  []Service
+	fallbacks []Fallback
 )
+
+// Fallback handles text that is not a command (e.g. a bare location
+// means weather). It returns ok=false to pass. Ctx.Cmd is "" and
+// Ctx.Args/Text hold the whole message.
+type Fallback struct {
+	Name string // reported in metrics as the command name
+	Run  func(c *Ctx) (lines []string, ok bool, err error)
+}
+
+// RegisterFallback adds a fallback; plugins call it from init().
+// Fallbacks are tried in registration order.
+func RegisterFallback(f Fallback) {
+	regMu.Lock()
+	fallbacks = append(fallbacks, f)
+	regMu.Unlock()
+}
 
 // Register adds a command; plugins call it from init().
 func Register(c Command) {
@@ -202,6 +219,9 @@ func (b *Bot) Handle(ctx context.Context, from, text string) []string {
 	}
 	cmd, ok := b.cmds[word]
 	if !ok {
+		if lines, handled := b.fallback(ctx, from, text); handled {
+			return lines
+		}
 		mUnknown.Inc()
 		if b.unknown.allow(from, time.Now()) != limitOK {
 			mMuted.Inc()
@@ -235,6 +255,50 @@ func (b *Bot) Handle(ctx context.Context, from, text string) []string {
 		return []string{word + ": error: " + err.Error()}
 	}
 	return lines
+}
+
+// fallback tries the registered fallbacks for non-command text.
+func (b *Bot) fallback(ctx context.Context, from, text string) ([]string, bool) {
+	imperial := strings.EqualFold(b.Conf.String("bot.units", "metric"), "imperial")
+	args := strings.Fields(text)
+	if n := len(args); n > 1 {
+		switch strings.ToLower(args[n-1]) {
+		case "imperial", "imp":
+			imperial, args = true, args[:n-1]
+		case "metric":
+			imperial, args = false, args[:n-1]
+		}
+	}
+	regMu.Lock()
+	fbs := append([]Fallback(nil), fallbacks...)
+	regMu.Unlock()
+	for _, f := range fbs {
+		cctx, cancel := context.WithTimeout(ctx, b.Timeout)
+		c := &Ctx{Context: cctx, Bot: b, From: from, Args: args, Text: strings.Join(args, " "), Imperial: imperial}
+		start := time.Now()
+		lines, ok, err := safeFallback(f, c)
+		cancel()
+		if !ok && err == nil {
+			continue
+		}
+		mCommand.Observe(f.Name, time.Since(start), err)
+		b.record(from, f.Name, c.Text, time.Since(start), err)
+		if err != nil {
+			return []string{f.Name + ": error: " + err.Error()}, true
+		}
+		return lines, true
+	}
+	return nil, false
+}
+
+func safeFallback(f Fallback, c *Ctx) (lines []string, ok bool, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			ok, err = true, fmt.Errorf("internal error")
+			c.Bot.Log.Error("fallback panic", "fallback", f.Name, "panic", r)
+		}
+	}()
+	return f.Run(c)
 }
 
 // record adds a request to the recent-activity log. Arguments are kept

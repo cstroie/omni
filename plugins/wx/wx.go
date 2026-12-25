@@ -5,14 +5,18 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/cstroie/aprs/internal/bot"
 	"github.com/cstroie/aprs/internal/geo"
+	"github.com/cstroie/aprs/internal/locate"
+	"github.com/cstroie/aprs/internal/when"
 )
 
 func init() {
+	bot.RegisterFallback(bot.Fallback{Name: "wx", Run: fallback})
 	bot.Register(current{})
 	bot.Register(forecast{})
 	bot.Register(oneDay{0})
@@ -74,9 +78,19 @@ func r0(f float64) int { return int(math.Round(f)) }
 type current struct{}
 
 func (current) Names() []string { return []string{"wx", "weather"} }
-func (current) Help() string    { return "wx [call/grid/place]: current weather (default your position)" }
+func (current) Help() string {
+	return "wx [loc] [today/tomorrow/tonight/mon..sun/1d..7d]: weather now or for a day"
+}
 func (current) Run(c *bot.Ctx) ([]string, error) {
-	p, err := c.Bot.Loc.Resolve(c, c.From, c.Text)
+	w, rest := when.Extract(c.Args, time.Now())
+	if w.Set {
+		return forDay(c, strings.Join(rest, " "), w)
+	}
+	return now(c, c.Text)
+}
+
+func now(c *bot.Ctx, loc string) ([]string, error) {
+	p, err := c.Bot.Loc.Resolve(c, c.From, loc)
 	if err != nil {
 		return nil, err
 	}
@@ -116,13 +130,13 @@ func (current) Run(c *bot.Ctx) ([]string, error) {
 type forecast struct{}
 
 func (forecast) Names() []string { return []string{"wxf", "forecast", "fc"} }
-func (forecast) Help() string    { return "wxf [call/grid/place]: 3-day forecast" }
+func (forecast) Help() string    { return "wxf [loc]: 3-day forecast" }
 func (forecast) Run(c *bot.Ctx) ([]string, error) {
-	name, days, err := daily(c)
+	p, days, err := daily(c, c.Text, 3)
 	if err != nil {
 		return nil, err
 	}
-	return []string{name + ": " + strings.Join(days, "; ")}, nil
+	return []string{p.Name + ": " + strings.Join(days, "; ")}, nil
 }
 
 type oneDay struct{ i int }
@@ -133,25 +147,32 @@ func (d oneDay) Names() []string {
 	}
 	return []string{"tomorrow", "tmrw"}
 }
-func (d oneDay) Help() string {
-	return d.Names()[0] + " [call/grid/place]: forecast for " + d.Names()[0]
-}
+func (d oneDay) Help() string { return d.Names()[0] + " [loc]: forecast for " + d.Names()[0] }
 func (d oneDay) Run(c *bot.Ctx) ([]string, error) {
-	name, days, err := daily(c)
+	return forDay(c, c.Text, when.When{Days: d.i, Set: true})
+}
+
+// forDay returns the forecast for one day, or the night for "tonight".
+func forDay(c *bot.Ctx, loc string, w when.When) ([]string, error) {
+	if w.Night {
+		return tonight(c, loc)
+	}
+	p, days, err := daily(c, loc, w.Days+1)
 	if err != nil {
 		return nil, err
 	}
-	if d.i >= len(days) {
-		return nil, fmt.Errorf("forecast: no data")
+	if w.Days >= len(days) {
+		return nil, fmt.Errorf("forecast: no data for that day")
 	}
-	return []string{name + ": " + days[d.i]}, nil
+	return []string{p.Name + ": " + days[w.Days]}, nil
 }
 
-// daily fetches a 3-day forecast and formats one entry per day.
-func daily(c *bot.Ctx) (string, []string, error) {
-	p, err := c.Bot.Loc.Resolve(c, c.From, c.Text)
+// daily fetches n days (local calendar days at the location) and formats
+// one entry per day.
+func daily(c *bot.Ctx, loc string, n int) (locate.Pos, []string, error) {
+	p, err := c.Bot.Loc.Resolve(c, c.From, loc)
 	if err != nil {
-		return "", nil, err
+		return p, nil, err
 	}
 	u := getUnits(c)
 	var r struct {
@@ -168,15 +189,19 @@ func daily(c *bot.Ctx) (string, []string, error) {
 	url := query(c, p.Lat, p.Lon, u, url.Values{
 		"daily": {"weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum," +
 			"precipitation_probability_max,wind_speed_10m_max"},
-		"forecast_days": {"3"},
+		"forecast_days": {"8"},
+		"timezone":      {"auto"},
 	})
 	if err := c.Bot.Web.GetJSON(c, url, 30*time.Minute, &r); err != nil {
-		return "", nil, fmt.Errorf("forecast: %w", err)
+		return p, nil, fmt.Errorf("forecast: %w", err)
 	}
 	d := r.Daily
-	n := len(d.Time)
-	if n == 0 || len(d.Code) < n || len(d.Max) < n || len(d.Min) < n || len(d.Pcp) < n || len(d.Wind) < n {
-		return "", nil, fmt.Errorf("forecast: incomplete data")
+	m := len(d.Time)
+	if m == 0 || len(d.Code) < m || len(d.Max) < m || len(d.Min) < m || len(d.Pcp) < m || len(d.Wind) < m {
+		return p, nil, fmt.Errorf("forecast: incomplete data")
+	}
+	if n > m {
+		n = m
 	}
 	var out []string
 	for i := 0; i < n; i++ {
@@ -194,5 +219,116 @@ func daily(c *bot.Ctx) (string, []string, error) {
 		s += fmt.Sprintf(" wind%d", r0(d.Wind[i]))
 		out = append(out, s)
 	}
-	return p.Name, out, nil
+	return p, out, nil
+}
+
+// tonight summarises 18:00 to 06:00 local time from hourly data.
+func tonight(c *bot.Ctx, loc string) ([]string, error) {
+	p, err := c.Bot.Loc.Resolve(c, c.From, loc)
+	if err != nil {
+		return nil, err
+	}
+	u := getUnits(c)
+	var r struct {
+		Hourly struct {
+			Time []string  `json:"time"`
+			Temp []float64 `json:"temperature_2m"`
+			Code []int     `json:"weather_code"`
+			Prob []float64 `json:"precipitation_probability"`
+			Pcp  []float64 `json:"precipitation"`
+			Wind []float64 `json:"wind_speed_10m"`
+		} `json:"hourly"`
+	}
+	url := query(c, p.Lat, p.Lon, u, url.Values{
+		"hourly":        {"temperature_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m"},
+		"forecast_days": {"2"},
+		"timezone":      {"auto"},
+	})
+	if err := c.Bot.Web.GetJSON(c, url, 30*time.Minute, &r); err != nil {
+		return nil, fmt.Errorf("forecast: %w", err)
+	}
+	h := r.Hourly
+	n := len(h.Time)
+	if n < 30 || len(h.Temp) < n || len(h.Code) < n || len(h.Prob) < n || len(h.Pcp) < n || len(h.Wind) < n {
+		return nil, fmt.Errorf("forecast: incomplete data")
+	}
+	// Hours 18..29 of the first local day = 18:00 today to 05:00 tomorrow.
+	lo, hi, prob, pcp, wind, code := math.Inf(1), math.Inf(-1), 0.0, 0.0, 0.0, 0
+	for i := 18; i < 30; i++ {
+		lo, hi = math.Min(lo, h.Temp[i]), math.Max(hi, h.Temp[i])
+		prob, wind = math.Max(prob, h.Prob[i]), math.Max(wind, h.Wind[i])
+		pcp += h.Pcp[i]
+		if h.Code[i] > code {
+			code = h.Code[i]
+		}
+	}
+	s := fmt.Sprintf("%s tonight: %s %d..%d%s", p.Name, Code(code), r0(lo), r0(hi), u.t)
+	if pcp > 0 {
+		s += fmt.Sprintf(" pcp%.1f%s %d%%", pcp, u.p, r0(prob))
+	}
+	s += fmt.Sprintf(" wind%d%s", r0(wind), u.w)
+	return []string{s}, nil
+}
+
+// fallback answers non-command text that is a location and/or a date:
+// "KN25", "45.6,25.6", "paris fr", "paris, fr", "friday", "kn25 tomorrow".
+func fallback(c *bot.Ctx) ([]string, bool, error) {
+	w, rest := when.Extract(c.Args, time.Now())
+	loc := strings.Join(rest, " ")
+	if loc == "" {
+		if !w.Set {
+			return nil, false, nil
+		}
+		lines, err := forDay(c, "", w)
+		return lines, true, err
+	}
+	if !looksLikeLocation(loc) {
+		return nil, false, nil
+	}
+	loc = strings.NewReplacer(",", " ", ";", " ").Replace(loc)
+	if _, err := c.Bot.Loc.Resolve(c, c.From, loc); err != nil {
+		return nil, false, nil // not a place: let "unknown command" answer
+	}
+	if w.Set {
+		lines, err := forDay(c, loc, w)
+		return lines, true, err
+	}
+	lines, err := now(c, loc)
+	return lines, true, err
+}
+
+// looksLikeLocation accepts grids, coordinates and "place cc" or
+// "place, cc" (2-letter country code), but not single plain words, to
+// avoid geocoding typos.
+func looksLikeLocation(s string) bool {
+	if geo.IsGrid(s) {
+		return true
+	}
+	if strings.ContainsAny(s, ",;") {
+		return true
+	}
+	f := strings.Fields(s)
+	if len(f) >= 2 && len(f[len(f)-1]) == 2 && isAlpha(f[len(f)-1]) {
+		return true
+	}
+	if len(f) == 2 || len(f) == 1 {
+		// coordinates "45.6 25.6" or "45.6,25.6"
+		allNum := true
+		for _, x := range f {
+			if _, err := strconv.ParseFloat(strings.Trim(x, ","), 64); err != nil {
+				allNum = false
+			}
+		}
+		return allNum && len(f) == 2
+	}
+	return false
+}
+
+func isAlpha(s string) bool {
+	for _, r := range s {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') {
+			return false
+		}
+	}
+	return true
 }

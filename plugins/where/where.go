@@ -10,6 +10,7 @@ import (
 	"github.com/cstroie/aprs/internal/bot"
 	"github.com/cstroie/aprs/internal/geo"
 	"github.com/cstroie/aprs/internal/locate"
+	"github.com/cstroie/aprs/internal/when"
 )
 
 func init() {
@@ -131,13 +132,14 @@ func (grid) Run(c *bot.Ctx) ([]string, error) {
 type sun struct{}
 
 func (sun) Names() []string { return []string{"sun", "sunrise", "sunset"} }
-func (sun) Help() string    { return "sun [loc]: sunrise/sunset UTC today" }
+func (sun) Help() string    { return "sun [loc] [day]: sunrise/sunset UTC" }
 func (sun) Run(c *bot.Ctx) ([]string, error) {
-	p, err := c.Bot.Loc.Resolve(c, c.From, c.Text)
+	w, rest := when.Extract(c.Args, time.Now())
+	p, err := c.Bot.Loc.Resolve(c, c.From, strings.Join(rest, " "))
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
+	now := w.Date(time.Now()).Add(12 * time.Hour)
 	rise, set, noon, kind := geo.Sun(now, p.Lat, p.Lon)
 	g := p.Grid()
 	if p.Source == "grid" {
@@ -159,9 +161,12 @@ func (sun) Run(c *bot.Ctx) ([]string, error) {
 type moon struct{}
 
 func (moon) Names() []string { return []string{"moon", "moonphase"} }
-func (moon) Help() string    { return "moon: phase, illumination, next full/new" }
+func (moon) Help() string    { return "moon [day]: phase, illumination, next full/new" }
 func (moon) Run(c *bot.Ctx) ([]string, error) {
 	now := time.Now().UTC()
+	if w, _ := when.Extract(c.Args, now); w.Set && w.Days > 0 {
+		now = w.Date(now).Add(12 * time.Hour)
+	}
 	full := geo.NextMoonPhase(now, 180)
 	nw := geo.NextMoonPhase(now, 0)
 	return []string{fmt.Sprintf("Moon: %s %d%% age %.1fd. Full %s New %s",
@@ -207,9 +212,10 @@ func (track) Run(c *bot.Ctx) ([]string, error) {
 type riseset struct{}
 
 func (riseset) Names() []string { return []string{"riseset", "rs", "moonrise", "moonset"} }
-func (riseset) Help() string    { return "riseset [loc]: sun and moon rise/set UTC today" }
+func (riseset) Help() string    { return "riseset [loc] [day]: sun and moon rise/set UTC" }
 func (riseset) Run(c *bot.Ctx) ([]string, error) {
-	p, err := c.Bot.Loc.Resolve(c, c.From, c.Text)
+	w, rest := when.Extract(c.Args, time.Now())
+	p, err := c.Bot.Loc.Resolve(c, c.From, strings.Join(rest, " "))
 	if err != nil {
 		return nil, err
 	}
@@ -217,7 +223,7 @@ func (riseset) Run(c *bot.Ctx) ([]string, error) {
 	if p.Source == "grid" {
 		g = p.Name
 	}
-	now := time.Now().UTC()
+	now := w.Date(time.Now()).Add(12 * time.Hour)
 	hm := func(t time.Time) string {
 		if t.IsZero() {
 			return "--:--"

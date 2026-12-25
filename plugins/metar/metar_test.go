@@ -30,8 +30,13 @@ func TestMetar(t *testing.T) {
 	for _, tc := range []struct{ q, want string }{
 		{"metar lrbv", "LRBV 251200Z 27005KT 9999 OVC020 02/M01 Q1018"},
 		{"metar", "8km NW: LRBV 251200Z"},
+		{"metar top2", "8km NW: LRBV 251200Z 27005KT 9999 OVC020 02/M01 Q1018 | 118km W: LRSB"},
+		{"metar full", "8km NW: LRBV 251200Z 27005KT 9999 OVC020 02/M01 Q1018 | TAF LRBV 251100Z"},
+		{"metar LRBV full", "LRBV 251200Z 27005KT 9999 OVC020 02/M01 Q1018 | TAF LRBV"},
 		{"taf LRBV", "TAF LRBV 251100Z"},
 		{"metar EGLL", "No METAR for EGLL"},
+		{"LRBV", "LRBV 251200Z"},           // fallback
+		{"TEST", `Unknown command "test"`}, // no such airport
 	} {
 		if got := bottest.Ask(b, "YO6XXX-9", tc.q); !strings.Contains(got, tc.want) {
 			t.Errorf("%q: %q", tc.q, got)
