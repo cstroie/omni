@@ -100,3 +100,30 @@ func TestNames(t *testing.T) {
 		t.Error(n)
 	}
 }
+
+func TestFreqPages(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	txs := []Transmitter{
+		{Alive: true, DownLow: f(437.8e6), Mode: "FSK"},
+		{Alive: true, DownLow: f(437.8e6), Mode: "SSTV"},
+		{Alive: true, UpLow: f(145.99e6), DownLow: f(437.8e6), Mode: "FM"},
+		{Alive: true, DownLow: f(435.4e6), Mode: "FM"},
+		{Alive: true, DownLow: f(145.8e6), Mode: "SSTV"},
+		{Alive: true, DownLow: f(2265e6), Mode: "QPSK"}, // not amateur
+	}
+	items := freqItems(txs)
+	want := []string{"up 145.99 dn 437.8 FM", "dn 437.8 FSK/SSTV", "dn 435.4 FM", "dn 145.8 SSTV"}
+	if strings.Join(items, "|") != strings.Join(want, "|") {
+		t.Fatalf("items %q", items)
+	}
+	p1 := freqPage("ISS", "ISS", items, 1, 3)
+	if len(p1) != 3 || p1[0] != "ISS: up 145.99 dn 437.8 FM" || p1[2] != "dn 435.4 FM (+1: sf iss 2)" {
+		t.Errorf("page 1 %q", p1)
+	}
+	if p2 := freqPage("ISS", "ISS", items, 2, 3); len(p2) != 1 || p2[0] != "ISS 2: dn 145.8 SSTV" {
+		t.Errorf("page 2 %q", p2)
+	}
+	if p3 := freqPage("ISS", "ISS", items, 3, 3); p3[0] != "ISS: no page 3" {
+		t.Errorf("page 3 %q", p3)
+	}
+}

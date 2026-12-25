@@ -114,12 +114,13 @@ upstream table shows failures.
       needs a restart, which drops the APRS-IS link. Apply safe changes
       live (rate limits, units, gateway lists, disabled commands, beacon,
       API keys) and say in the log which ones still need a restart.
-- [ ] A METAR with a distance prefix and no trend can exceed one message
-      (`86km N: LRBV ... Q1018`, 71 chars); it wraps at a word.
-- [ ] `satfreq` shows the first 3 transmitters (ISS has about 15 in the
-      amateur bands).
-- [ ] `sms.header` is a comma-separated list, so header values cannot
-      contain commas.
+- [x] A METAR longer than one message is cut before the temperature
+      group (`... BKN200` / `02/M03 Q1018`), not at a random word.
+- [x] `satfreq` pages: one transmitter per message, the last one says how
+      to get the next page (`(+11: sf iss 2)`); same-frequency entries
+      are merged (`dn 437.8 FSK/SSTV`).
+- [x] `sms.header`: one whole header per key (`header`, `header2` ...
+      `header9`), so values may contain commas.
 - [ ] APRS-IS source calls are unauthenticated: admin and gateway access
       rely on callsign lists only. Consider a verification step for gateway
       users (e.g. a code sent by email to the operator).

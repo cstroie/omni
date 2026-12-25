@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -366,21 +367,46 @@ func (p passCmd) Run(c *bot.Ctx) ([]string, error) {
 type freqCmd struct{}
 
 func (freqCmd) Names() []string { return []string{"satfreq", "sf"} }
-func (freqCmd) Help() string    { return "satfreq <sat>: active uplink/downlink frequencies (SatNOGS)" }
+func (freqCmd) Help() string {
+	return "satfreq <sat> [page]: active amateur uplink/downlink frequencies (SatNOGS)"
+}
 func (freqCmd) Run(c *bot.Ctx) ([]string, error) {
 	if len(c.Args) == 0 {
-		return nil, fmt.Errorf("usage: satfreq <sat>")
+		return nil, fmt.Errorf("usage: satfreq <sat> [page]")
 	}
 	go db.load(context.Background(), c.Bot)
-	t, err := find(strings.Join(c.Args, " "))
+	// A trailing number is a page, unless it is part of the name
+	// (satfreq 25544, satfreq ao 7): the whole query is tried first.
+	query, page := strings.Join(c.Args, " "), 1
+	t, err := find(query)
+	if err != nil && len(c.Args) > 1 {
+		if n, e := strconv.Atoi(c.Args[len(c.Args)-1]); e == nil && n > 0 && n < 100 {
+			q := strings.Join(c.Args[:len(c.Args)-1], " ")
+			if t2, e2 := find(q); e2 == nil {
+				t, err, query, page = t2, nil, q, n
+			}
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
 	db.mu.Lock()
 	txs := db.tx[t.NORAD]
 	db.mu.Unlock()
-	var items []string
+	items := freqItems(txs)
+	if len(items) == 0 {
+		return []string{short(t) + ": no active transmitters listed"}, nil
+	}
+	return freqPage(short(t), query, items, page, c.Bot.Conf.Int("bot.max_parts", 3)), nil
+}
+
+// freqItems lists the amateur transmitters, uplinks first; transmitters
+// on the same frequencies are merged (dn 437.8 FSK/SSTV).
+func freqItems(txs []Transmitter) []string {
+	txs = append([]Transmitter(nil), txs...)
 	sort.SliceStable(txs, func(i, j int) bool { return txs[i].UpLow != nil && txs[j].UpLow == nil })
+	var keys []string
+	modes := map[string][]string{}
 	for _, x := range txs {
 		if !x.Alive || (x.Status != "" && x.Status != "active") || x.DownLow == nil {
 			continue
@@ -390,26 +416,69 @@ func (freqCmd) Run(c *bot.Ctx) ([]string, error) {
 		if !hamBand(*x.DownLow) || (x.UpLow != nil && !hamBand(*x.UpLow)) {
 			continue
 		}
-		s := ""
+		k := ""
 		if x.UpLow != nil {
-			s = "up " + mhz(*x.UpLow, x.UpHigh) + " "
+			k = "up " + mhz(*x.UpLow, x.UpHigh) + " "
 		}
-		s += "dn " + mhz(*x.DownLow, x.DownHigh)
-		if x.Mode != "" {
-			s += " " + x.Mode
-		}
+		k += "dn " + mhz(*x.DownLow, x.DownHigh)
 		if x.Invert {
-			s += " inv"
+			k += " inv"
 		}
-		items = append(items, s)
+		if _, ok := modes[k]; !ok {
+			keys = append(keys, k)
+			modes[k] = nil
+		}
+		if x.Mode != "" && !slices.Contains(modes[k], x.Mode) {
+			modes[k] = append(modes[k], x.Mode)
+		}
 	}
-	if len(items) == 0 {
-		return []string{short(t) + ": no active transmitters listed"}, nil
+	items := make([]string, len(keys))
+	for i, k := range keys {
+		items[i] = k
+		if m := modes[k]; len(m) > 0 {
+			// Mode goes before "inv": up .. dn .. USB inv.
+			if base, ok := strings.CutSuffix(k, " inv"); ok {
+				items[i] = base + " " + strings.Join(m, "/") + " inv"
+			} else {
+				items[i] = k + " " + strings.Join(m, "/")
+			}
+		}
 	}
-	// One transmitter (up/down pair) per message: a pair is never split
-	// across messages, and each one reads on its own.
-	items[0] = short(t) + ": " + items[0]
-	return items, nil
+	return items
+}
+
+// freqPage returns page n: one transmitter (up/down pair) per message,
+// at most max messages; a page with more after it ends with the command
+// for the next one, on its last line when it fits, else on its own.
+func freqPage(name, query string, items []string, n, parts int) []string {
+	parts = max(parts, 1)
+	head := func(p int) string {
+		if p == 1 {
+			return name + ": "
+		}
+		return fmt.Sprintf("%s %d: ", name, p)
+	}
+	more := func(p, left int) string {
+		return fmt.Sprintf("(+%d: sf %s %d)", left, strings.ToLower(query), p+1)
+	}
+	for i, p := 0, 1; i < len(items); p++ {
+		j := min(i+parts, len(items))
+		page := append([]string(nil), items[i:j]...)
+		page[0] = head(p) + page[0]
+		if j < len(items) {
+			if last := page[len(page)-1] + " " + more(p, len(items)-j); len([]rune(last)) <= 67 {
+				page[len(page)-1] = last
+			} else if len(page) > 1 {
+				j--
+				page[len(page)-1] = more(p, len(items)-j)
+			}
+		}
+		if p == n {
+			return page
+		}
+		i = j
+	}
+	return []string{fmt.Sprintf("%s: no page %d", name, n)}
 }
 
 // hamBands are amateur band edges in MHz (widest of the three ITU

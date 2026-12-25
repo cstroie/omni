@@ -154,7 +154,34 @@ func linesAt(report string, now time.Time) []string {
 	if cur != "" {
 		groups = append(groups, cur)
 	}
-	return bot.Pack(current(groups, now), " ", 67)
+	var items []string
+	for _, g := range current(groups, now) {
+		items = append(items, breakGroup(g, 67)...)
+	}
+	return bot.Pack(items, " ", 67)
+}
+
+// tempRe is the METAR temperature/dew point group (02/M03).
+var tempRe = regexp.MustCompile(`^M?\d\d/(M?\d\d)?$`)
+
+// breakGroup cuts a group longer than width: before the temperature
+// group when both halves fit (wind, visibility and clouds; then
+// temperature, pressure and the rest), otherwise between words.
+func breakGroup(g string, width int) []string {
+	if len([]rune(g)) <= width {
+		return []string{g}
+	}
+	ws := strings.Fields(g)
+	for i, w := range ws {
+		if i > 0 && tempRe.MatchString(w) {
+			a, b := strings.Join(ws[:i], " "), strings.Join(ws[i:], " ")
+			if len([]rune(a)) <= width && len([]rune(b)) <= width {
+				return []string{a, b}
+			}
+			break
+		}
+	}
+	return bot.Pack(ws, " ", width)
 }
 
 // periodRe is a TAF validity period: DDHH/DDHH.
@@ -288,7 +315,7 @@ func fallback(c *bot.Ctx) ([]string, bool, error) {
 	if err != nil || r == "" {
 		return nil, false, nil
 	}
-	return []string{r}, true, nil
+	return lines(r), true, nil
 }
 
 func isLetters(s string) bool {

@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/cstroie/omni/internal/aprs"
 	"github.com/cstroie/omni/internal/bot"
+	"github.com/cstroie/omni/internal/config"
 )
 
 func init() {
@@ -83,7 +85,10 @@ func (d dapnet) Run(c *bot.Ctx) ([]string, error) {
 //	body = {"to":"{to}","text":"{text}","from":"{from}"}
 //	content_type = application/json
 //	header = Authorization: Bearer ...   (keys.conf)
+//	header2 = Accept: application/json, text/plain
 //
+// Each header key holds one whole header, commas included: header, then
+// header2 to header9.
 // Placeholders are escaped for the URL, form or JSON body.
 type sms struct{}
 
@@ -139,7 +144,7 @@ func (sms) Run(c *bot.Ctx) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("sms: bad provider config")
 	}
-	for _, h := range conf.List("sms.header") {
+	for _, h := range smsHeaders(conf) {
 		if k, v, ok := strings.Cut(h, ":"); ok {
 			req.Header.Set(strings.TrimSpace(k), strings.TrimSpace(v))
 		}
@@ -149,4 +154,19 @@ func (sms) Run(c *bot.Ctx) ([]string, error) {
 	}
 	mOut.With("sms").Inc()
 	return []string{"SMS sent to " + c.Args[0]}, nil
+}
+
+// smsHeaders returns sms.header, sms.header2 ... sms.header9, in order.
+func smsHeaders(conf *config.Config) []string {
+	var out []string
+	for i := 1; i <= 9; i++ {
+		k := "sms.header"
+		if i > 1 {
+			k += strconv.Itoa(i)
+		}
+		if v := strings.TrimSpace(conf.String(k, "")); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }

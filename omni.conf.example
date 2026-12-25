@@ -118,6 +118,7 @@ interval = 30m
 #body = {"to":"{to}","text":"{text}","from":"{from}"}
 #from = OMNI
 # header in keys.conf, e.g. header = Authorization: Bearer xxx
+# one whole header per key (commas allowed): header, header2 ... header9
 #allow_numbers = false
 
 # External programs as commands, no shell. Env: OMNI_FROM, OMNI_LAT, OMNI_LON.

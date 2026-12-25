@@ -192,7 +192,7 @@ func TestTelegramDapnetSMS(t *testing.T) {
 			calls = append(calls, "dapnet "+u+":"+p+" "+string(body))
 			w.WriteHeader(201)
 		case r.URL.Path == "/sms":
-			calls = append(calls, "sms "+r.Header.Get("Authorization")+" "+string(body))
+			calls = append(calls, "sms "+r.Header.Get("Authorization")+" ["+r.Header.Get("Accept")+"] "+string(body))
 		}
 	})
 	conf := `[gateway]
@@ -209,6 +209,7 @@ url = {{URL}}/sms
 body = {"to":"{to}","msg":"{text}"}
 content_type = application/json
 header = Authorization: Bearer K
+header2 = Accept: application/json, text/plain
 `
 	b := bottest.New(t, conf, h)
 	out := bottest.Capture(b)
@@ -268,7 +269,7 @@ header = Authorization: Bearer K
 	if got := bottest.Ask(b, "YO6AAA", `sms xyl late "QSO"`); got != "SMS sent to xyl" {
 		t.Error(got)
 	}
-	if l := take(); len(l) != 1 || l[0] != `sms Bearer K {"to":"+40722000000","msg":"YO6AAA via APRS: late \"QSO\""}` {
+	if l := take(); len(l) != 1 || l[0] != `sms Bearer K [application/json, text/plain] {"to":"+40722000000","msg":"YO6AAA via APRS: late \"QSO\""}` {
 		t.Errorf("%q", l)
 	}
 	if got := bottest.Ask(b, "YO6AAA", "mail xyl x"); !strings.Contains(got, "not configured") {

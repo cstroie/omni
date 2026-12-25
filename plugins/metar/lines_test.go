@@ -59,3 +59,15 @@ func TestLinesDropsEnded(t *testing.T) {
 		t.Errorf("month end: %q", got)
 	}
 }
+
+func TestLinesLongMETAR(t *testing.T) {
+	m := "186km NNE: LRBV 251200Z 27010KT 9999 FEW030 SCT100 BKN200 02/M03 Q1018"
+	want := []string{"186km NNE: LRBV 251200Z 27010KT 9999 FEW030 SCT100 BKN200", "02/M03 Q1018"}
+	if got := lines(m); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+	// With a trend, the temperature half shares a message with it.
+	if got := lines(m + " NOSIG"); len(got) != 2 || got[1] != "02/M03 Q1018 NOSIG" {
+		t.Errorf("trend: %q", got)
+	}
+}

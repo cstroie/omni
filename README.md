@@ -63,7 +63,7 @@ Phases 1-9 done.
 | `[exec.NAME]` in config | any external program as a command | local |
 | `satpass <sat> [topN] [loc]` | next passes over 10 deg: day, AOS, duration, max elevation, direction | CelesTrak TLE, SGP4 (built in) |
 | `vispass <sat> [topN] [loc]` | visible passes, 7 days (satellite sunlit, sky dark) | same |
-| `satfreq <sat>` | active uplink/downlink frequencies and modes | SatNOGS DB |
+| `satfreq <sat> [page]` | active amateur uplink/downlink frequencies and modes, one per message | SatNOGS DB |
 | `sonde [serial] [loc]` | nearest radiosonde or by serial (landing forecast if `sonde.predictions`) | SondeHub |
 
 Aliases: `whereis`, `whereami`, `bearing`, `moonphase`, `sunrise`, `sunset`.
