@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cstroie/aprs/internal/bot"
-	"github.com/cstroie/aprs/internal/ham"
+	"github.com/cstroie/omni/internal/bot"
+	"github.com/cstroie/omni/internal/ham"
 )
 
 func init() {

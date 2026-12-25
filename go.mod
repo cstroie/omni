@@ -1,3 +1,3 @@
-module github.com/cstroie/aprs
+module github.com/cstroie/omni
 
 go 1.22

@@ -10,12 +10,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cstroie/aprs/internal/aprs"
-	"github.com/cstroie/aprs/internal/bot"
-	"github.com/cstroie/aprs/internal/geo"
-	"github.com/cstroie/aprs/internal/locate"
-	"github.com/cstroie/aprs/internal/stats"
-	"github.com/cstroie/aprs/internal/store"
+	"github.com/cstroie/omni/internal/aprs"
+	"github.com/cstroie/omni/internal/bot"
+	"github.com/cstroie/omni/internal/geo"
+	"github.com/cstroie/omni/internal/locate"
+	"github.com/cstroie/omni/internal/stats"
+	"github.com/cstroie/omni/internal/store"
 )
 
 func init() {

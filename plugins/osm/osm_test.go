@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cstroie/aprs/internal/bottest"
-	_ "github.com/cstroie/aprs/plugins/osm"
+	"github.com/cstroie/omni/internal/bottest"
+	_ "github.com/cstroie/omni/plugins/osm"
 )
 
 func TestNear(t *testing.T) {

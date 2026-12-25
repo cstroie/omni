@@ -11,12 +11,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cstroie/aprs/internal/aprs"
-	"github.com/cstroie/aprs/internal/config"
-	"github.com/cstroie/aprs/internal/locate"
-	"github.com/cstroie/aprs/internal/stats"
-	"github.com/cstroie/aprs/internal/store"
-	"github.com/cstroie/aprs/internal/web"
+	"github.com/cstroie/omni/internal/aprs"
+	"github.com/cstroie/omni/internal/config"
+	"github.com/cstroie/omni/internal/locate"
+	"github.com/cstroie/omni/internal/stats"
+	"github.com/cstroie/omni/internal/store"
+	"github.com/cstroie/omni/internal/web"
 )
 
 // Command is one bot command. Run returns reply lines; each line is
@@ -204,7 +204,7 @@ func New(conf *config.Config, st *store.Store, log *slog.Logger, out Sender, ver
 		limiter: newLimiter(conf.Int("bot.rate_burst", 5), conf.Duration("bot.rate_every", 12*time.Second)),
 		unknown: newLimiter(3, 200*time.Second), // 3 per 10 minutes
 	}
-	b.Web = web.New(fmt.Sprintf("OMNI-APRS-bot/%s (+https://github.com/cstroie/aprs)", version))
+	b.Web = web.New(fmt.Sprintf("OMNI-APRS-bot/%s (+https://github.com/cstroie/omni)", version))
 	var pos *store.Bucket
 	if st != nil {
 		var err error

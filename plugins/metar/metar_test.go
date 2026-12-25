@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cstroie/aprs/internal/bottest"
-	"github.com/cstroie/aprs/plugins/metar"
+	"github.com/cstroie/omni/internal/bottest"
+	"github.com/cstroie/omni/plugins/metar"
 )
 
 func TestMetar(t *testing.T) {

@@ -15,10 +15,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cstroie/aprs/internal/aprs"
-	"github.com/cstroie/aprs/internal/bot"
-	"github.com/cstroie/aprs/internal/geo"
-	"github.com/cstroie/aprs/internal/ham"
+	"github.com/cstroie/omni/internal/aprs"
+	"github.com/cstroie/omni/internal/bot"
+	"github.com/cstroie/omni/internal/geo"
+	"github.com/cstroie/omni/internal/ham"
 )
 
 // Repeater is a normalised repeater record.

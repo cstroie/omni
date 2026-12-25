@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cstroie/aprs/internal/bottest"
-	_ "github.com/cstroie/aprs/plugins/quake"
+	"github.com/cstroie/omni/internal/bottest"
+	_ "github.com/cstroie/omni/plugins/quake"
 )
 
 func TestQuake(t *testing.T) {

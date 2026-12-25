@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cstroie/aprs/internal/stats"
+	"github.com/cstroie/omni/internal/stats"
 )
 
 var (

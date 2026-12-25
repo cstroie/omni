@@ -21,8 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cstroie/aprs/internal/bot"
-	"github.com/cstroie/aprs/internal/config"
+	"github.com/cstroie/omni/internal/bot"
+	"github.com/cstroie/omni/internal/config"
 )
 
 func init() { bot.RegisterFactory(build) }

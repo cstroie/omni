@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cstroie/aprs/internal/aprs"
-	"github.com/cstroie/aprs/internal/bot"
-	"github.com/cstroie/aprs/internal/locate"
+	"github.com/cstroie/omni/internal/aprs"
+	"github.com/cstroie/omni/internal/bot"
+	"github.com/cstroie/omni/internal/locate"
 )
 
 func init() { bot.Register(&whois{}) }

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cstroie/aprs/internal/bottest"
-	_ "github.com/cstroie/aprs/plugins/callbook"
+	"github.com/cstroie/omni/internal/bottest"
+	_ "github.com/cstroie/omni/plugins/callbook"
 )
 
 func TestWhois(t *testing.T) {

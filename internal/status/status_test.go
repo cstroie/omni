@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cstroie/aprs/internal/aprsis"
-	"github.com/cstroie/aprs/internal/bot"
-	"github.com/cstroie/aprs/internal/config"
-	"github.com/cstroie/aprs/internal/stats"
-	"github.com/cstroie/aprs/internal/store"
+	"github.com/cstroie/omni/internal/aprsis"
+	"github.com/cstroie/omni/internal/bot"
+	"github.com/cstroie/omni/internal/config"
+	"github.com/cstroie/omni/internal/stats"
+	"github.com/cstroie/omni/internal/store"
 )
 
 type hello struct{}

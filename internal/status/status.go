@@ -19,9 +19,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cstroie/aprs/internal/aprsis"
-	"github.com/cstroie/aprs/internal/bot"
-	"github.com/cstroie/aprs/internal/stats"
+	"github.com/cstroie/omni/internal/aprsis"
+	"github.com/cstroie/omni/internal/bot"
+	"github.com/cstroie/omni/internal/stats"
 )
 
 //go:embed tmpl/*.html

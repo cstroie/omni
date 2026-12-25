@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cstroie/aprs/internal/bottest"
-	_ "github.com/cstroie/aprs/plugins/cwop"
+	"github.com/cstroie/omni/internal/bottest"
+	_ "github.com/cstroie/omni/plugins/cwop"
 )
 
 func TestCwop(t *testing.T) {

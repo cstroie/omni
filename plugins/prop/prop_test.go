@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cstroie/aprs/internal/bottest"
-	_ "github.com/cstroie/aprs/plugins/prop"
+	"github.com/cstroie/omni/internal/bottest"
+	_ "github.com/cstroie/omni/plugins/prop"
 )
 
 const xmlData = `<?xml version="1.0" encoding="ISO-8859-1"?>

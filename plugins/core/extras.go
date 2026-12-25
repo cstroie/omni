@@ -5,7 +5,7 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"github.com/cstroie/aprs/internal/bot"
+	"github.com/cstroie/omni/internal/bot"
 )
 
 func init() {

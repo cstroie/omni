@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cstroie/aprs/internal/stats"
+	"github.com/cstroie/omni/internal/stats"
 )
 
 var mGiveUp = stats.NewCounter("omni_msg_giveup_total", "Outgoing messages never acknowledged")

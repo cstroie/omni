@@ -18,9 +18,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/cstroie/aprs/internal/bot"
-	"github.com/cstroie/aprs/internal/geo"
-	"github.com/cstroie/aprs/internal/sat"
+	"github.com/cstroie/omni/internal/bot"
+	"github.com/cstroie/omni/internal/geo"
+	"github.com/cstroie/omni/internal/sat"
 )
 
 func init() {

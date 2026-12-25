@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cstroie/aprs/internal/bottest"
-	_ "github.com/cstroie/aprs/plugins/core"
-	_ "github.com/cstroie/aprs/plugins/where"
+	"github.com/cstroie/omni/internal/bottest"
+	_ "github.com/cstroie/omni/plugins/core"
+	_ "github.com/cstroie/omni/plugins/where"
 )
 
 func TestSetAndM8b(t *testing.T) {

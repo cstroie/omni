@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/cstroie/aprs/internal/aprs"
-	"github.com/cstroie/aprs/internal/bot"
+	"github.com/cstroie/omni/internal/aprs"
+	"github.com/cstroie/omni/internal/bot"
 )
 
 func init() {

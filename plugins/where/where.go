@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cstroie/aprs/internal/bot"
-	"github.com/cstroie/aprs/internal/geo"
-	"github.com/cstroie/aprs/internal/locate"
-	"github.com/cstroie/aprs/internal/when"
+	"github.com/cstroie/omni/internal/bot"
+	"github.com/cstroie/omni/internal/geo"
+	"github.com/cstroie/omni/internal/locate"
+	"github.com/cstroie/omni/internal/when"
 )
 
 func init() {

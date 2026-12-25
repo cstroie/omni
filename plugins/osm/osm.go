@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cstroie/aprs/internal/aprs"
-	"github.com/cstroie/aprs/internal/bot"
-	"github.com/cstroie/aprs/internal/geo"
+	"github.com/cstroie/omni/internal/aprs"
+	"github.com/cstroie/omni/internal/bot"
+	"github.com/cstroie/omni/internal/geo"
 )
 
 func init() { bot.Register(cmd{}) }

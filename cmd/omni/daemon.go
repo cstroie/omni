@@ -13,14 +13,14 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/cstroie/aprs/internal/aprs"
-	"github.com/cstroie/aprs/internal/aprsis"
-	"github.com/cstroie/aprs/internal/bot"
-	"github.com/cstroie/aprs/internal/config"
-	"github.com/cstroie/aprs/internal/msg"
-	"github.com/cstroie/aprs/internal/stats"
-	"github.com/cstroie/aprs/internal/status"
-	"github.com/cstroie/aprs/internal/store"
+	"github.com/cstroie/omni/internal/aprs"
+	"github.com/cstroie/omni/internal/aprsis"
+	"github.com/cstroie/omni/internal/bot"
+	"github.com/cstroie/omni/internal/config"
+	"github.com/cstroie/omni/internal/msg"
+	"github.com/cstroie/omni/internal/stats"
+	"github.com/cstroie/omni/internal/status"
+	"github.com/cstroie/omni/internal/store"
 )
 
 var (

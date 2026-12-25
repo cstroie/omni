@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cstroie/aprs/internal/bottest"
-	_ "github.com/cstroie/aprs/plugins/wx"
+	"github.com/cstroie/omni/internal/bottest"
+	_ "github.com/cstroie/omni/plugins/wx"
 )
 
 func handler(t *testing.T) http.Handler {

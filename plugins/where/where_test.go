@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cstroie/aprs/internal/bottest"
-	_ "github.com/cstroie/aprs/plugins/where"
+	"github.com/cstroie/omni/internal/bottest"
+	_ "github.com/cstroie/omni/plugins/where"
 )
 
 func TestWhere(t *testing.T) {

@@ -12,11 +12,11 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/cstroie/aprs/internal/aprs"
-	"github.com/cstroie/aprs/internal/bot"
-	"github.com/cstroie/aprs/internal/config"
-	"github.com/cstroie/aprs/internal/store"
-	"github.com/cstroie/aprs/plugins/gateway"
+	"github.com/cstroie/omni/internal/aprs"
+	"github.com/cstroie/omni/internal/bot"
+	"github.com/cstroie/omni/internal/config"
+	"github.com/cstroie/omni/internal/store"
+	"github.com/cstroie/omni/plugins/gateway"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".

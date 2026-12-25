@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cstroie/aprs/internal/bottest"
+	"github.com/cstroie/omni/internal/bottest"
 )
 
 const pos = ">APRS:=4539.12N/02535.65E-"

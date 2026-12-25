@@ -164,7 +164,7 @@ and per-upstream-service calls, errors and latency, and the last 50 requests
 ```go
 package mycmd
 
-import "github.com/cstroie/aprs/internal/bot"
+import "github.com/cstroie/omni/internal/bot"
 
 func init() { bot.Register(hello{}) }
 
@@ -177,7 +177,7 @@ func (hello) Run(c *bot.Ctx) ([]string, error) {
 }
 ```
 
-Add `_ "github.com/cstroie/aprs/plugins/mycmd"` to `cmd/omni/plugins.go`.
+Add `_ "github.com/cstroie/omni/plugins/mycmd"` to `cmd/omni/plugins.go`.
 Each returned line is split into ≤67-char messages (max `bot.max_parts`).
 
 ## Layout

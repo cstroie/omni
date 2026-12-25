@@ -1,6 +1,6 @@
 [Unit]
 Description=OMNI multi-service APRS-IS bot
-Documentation=https://github.com/cstroie/aprs
+Documentation=https://github.com/cstroie/omni
 Wants=network-online.target
 After=network-online.target
 

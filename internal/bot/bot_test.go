@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cstroie/aprs/internal/config"
+	"github.com/cstroie/omni/internal/config"
 )
 
 type echo struct{}

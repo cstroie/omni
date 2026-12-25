@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/cstroie/aprs/internal/bottest"
+	"github.com/cstroie/omni/internal/bottest"
 )
 
 func TestRepeater(t *testing.T) {

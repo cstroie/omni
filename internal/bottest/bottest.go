@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cstroie/aprs/internal/aprs"
-	"github.com/cstroie/aprs/internal/bot"
-	"github.com/cstroie/aprs/internal/config"
-	"github.com/cstroie/aprs/internal/store"
+	"github.com/cstroie/omni/internal/aprs"
+	"github.com/cstroie/omni/internal/bot"
+	"github.com/cstroie/omni/internal/config"
+	"github.com/cstroie/omni/internal/store"
 )
 
 // New returns a bot whose config is conf with "{{URL}}" replaced by the

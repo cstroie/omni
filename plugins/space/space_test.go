@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cstroie/aprs/internal/bottest"
+	"github.com/cstroie/omni/internal/bottest"
 )
 
 const tleText = `ISS (ZARYA)

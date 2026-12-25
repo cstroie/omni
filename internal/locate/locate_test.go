@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cstroie/aprs/internal/aprs"
-	"github.com/cstroie/aprs/internal/store"
-	"github.com/cstroie/aprs/internal/web"
+	"github.com/cstroie/omni/internal/aprs"
+	"github.com/cstroie/omni/internal/store"
+	"github.com/cstroie/omni/internal/web"
 )
 
 func TestLooksLikeCall(t *testing.T) {

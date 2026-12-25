@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cstroie/aprs/internal/bot"
+	"github.com/cstroie/omni/internal/bot"
 )
 
 func init() { bot.Register(qcode{}) }

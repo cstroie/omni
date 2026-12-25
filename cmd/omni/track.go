@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cstroie/aprs/internal/config"
-	"github.com/cstroie/aprs/internal/store"
+	"github.com/cstroie/omni/internal/config"
+	"github.com/cstroie/omni/internal/store"
 )
 
 // tracker remembers stations that used the bot and keeps them in the
